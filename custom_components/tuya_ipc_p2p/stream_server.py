@@ -13,7 +13,7 @@ from .const import LOGGER
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
-    from tuya_ipc_p2p_sdk import CameraStream
+    from .tuya_ipc_p2p_sdk import CameraStream
 
 # The camera sends a couple of frames a second and a JPEG sequence carries no
 # timestamps, so an encoder times the frames off its own assumed rate and
@@ -39,11 +39,13 @@ def encoder_arguments() -> list[str]:
     """
     Return the ffmpeg arguments that turn the JPEG sequence into MPEG-TS H.264.
 
-    The device only ever produces MJPEG, and every consumer that matters —
-    Home Assistant's own HLS pipeline, the HomeKit bridges — needs H.264:
-    handing them MJPEG produces a playlist no browser decodes and an accessory
-    with nothing to show. Quality per bit is traded for speed because this
-    runs alongside everything else on the host.
+    The current decoder hands this pipeline a sequence of JPEG frames. Every
+    consumer that matters — Home Assistant's own HLS pipeline and HomeKit
+    bridges — needs H.264: handing them MJPEG produces a playlist no browser
+    decodes and an accessory with nothing to show. This conversion is only
+    usable for a camera if its stream decoder actually produces JPEG frames.
+    Quality per bit is traded for speed because this runs alongside everything
+    else on the host.
     """
     return [
         "-hide_banner",

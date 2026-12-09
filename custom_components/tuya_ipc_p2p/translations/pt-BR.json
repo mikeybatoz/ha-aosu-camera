@@ -2,42 +2,58 @@
   "config": {
     "step": {
       "user": {
-        "title": "Conta Tuya",
-        "description": "Entre com a conta à qual as câmeras pertencem. Cada dispositivo dela é consultado uma vez, e os que respondem à API de configuração IPC são importados como câmeras.",
+        "title": "Conta Tuya / AOSU vinculada (experimental)",
+        "description": "Caminho AOSU experimental: faz login na AOSU, lê a conta Tuya vinculada e estabelece uma sessão de câmera Tuya IPC P2P. A transmissão ao vivo foi verificada com um AOSU V8P; outros modelos e contas podem diferir.",
         "data": {
-          "email": "E-mail",
+          "login_with_uid": "Tentar login AOSU vinculado (experimental)",
+          "account": "E-mail ou nome Tuya vinculado",
           "password": "Senha",
-          "country_code": "Código do país",
-          "region": "Região"
+          "country_code": "Código telefônico do país",
+          "region": "Região",
+          "client_identity_json": "Identidade do dispositivo AOSU (JSON, opcional)"
         },
         "data_description": {
-          "country_code": "O código telefônico do país da conta, sem o sinal de mais — 1 para os EUA, 55 para o Brasil.",
-          "region": "O data center da Tuya em que a conta vive."
+          "login_with_uid": "Ative para uma conta AOSU. A transmissão ao vivo foi verificada com um AOSU V8P; este caminho de compatibilidade ainda é experimental.",
+          "country_code": "Digite 1 para os Estados Unidos. +1 também é aceito; não use hífen. Digite 55 para o Brasil.",
+          "region": "Informe o código da região da Tuya, como us. O login AOSU vinculado atualmente aceita us.",
+          "client_identity_json": "Cole o JSON de identidade do dispositivo AOSU. Ele contém uma impressão digital estável do dispositivo, portanto mantenha-o privado. Ele não contém tokens de sessão."
         }
       },
       "reauth_confirm": {
         "title": "Entrar novamente",
         "description": "A nuvem da Tuya rejeitou as credenciais salvas. As câmeras já configuradas são mantidas.",
         "data": {
-          "email": "E-mail",
+          "login_with_uid": "Tentar login AOSU vinculado (experimental)",
+          "account": "E-mail ou nome Tuya vinculado",
           "password": "Senha",
-          "country_code": "Código do país",
-          "region": "Região"
+          "country_code": "Código telefônico do país",
+          "region": "Região",
+          "client_identity_json": "Identidade do dispositivo AOSU (JSON, opcional)"
         }
       },
       "reconfigure": {
         "title": "Conta Tuya",
         "description": "Atualize a conta e refaça a lista de câmeras que ela expõe.",
         "data": {
-          "email": "E-mail",
+          "login_with_uid": "Tentar login AOSU vinculado (experimental)",
+          "account": "E-mail ou nome Tuya vinculado",
           "password": "Senha",
-          "country_code": "Código do país",
-          "region": "Região"
+          "country_code": "Código telefônico do país",
+          "region": "Região",
+          "client_identity_json": "Identidade do dispositivo AOSU (JSON, opcional)"
         }
       }
     },
     "error": {
-      "auth": "O e-mail, a senha, o código do país ou a região está errado.",
+      "client_identity": "O JSON de identidade AOSU não é válido. Cole o arquivo JSON completo de transferência ou deixe o campo vazio.",
+      "auth": "A conta, a senha, o código do país ou a região está errada.",
+      "aosu_connection": "Não foi possível alcançar o serviço de login da AOSU. Verifique a conexão e tente novamente.",
+      "aosu_config": "O login vinculado à AOSU aceita atualmente a região dos EUA e um código numérico, como 1. Confira essas configurações.",
+      "aosu_auth": "A AOSU rejeitou o primeiro login. Verifique a conta, a senha, o código do país e a região.",
+      "aosu_linkage": "O login na AOSU foi bem-sucedido, mas a resposta não trouxe um nome de usuário Tuya vinculado a esta conta.",
+        "linked_token": "O login na AOSU foi bem-sucedido, mas a Tuya não emitiu um token de login UID vinculado. A compatibilidade de identidade do app e região AOSU/Tuya ainda é experimental.",
+        "linked_auth": "O login na AOSU e a obtenção do token Tuya foram bem-sucedidos, mas a Tuya rejeitou o login UID final. O app AOSU envia a mesma senha nesta etapa; o erro ainda pode indicar incompatibilidade de identidade, assinatura ou provisionamento do app. Não altere sua senha AOSU apenas por causa deste erro.",
+        "linked_auth_passwd_wrong": "O login na AOSU e a obtenção do token Tuya foram bem-sucedidos, mas a Tuya retornou USER_PASSWD_WRONG na solicitação final de UID vinculado. Esse código não permite saber se a rejeição veio do provisionamento da senha do UID ou do perfil de solicitação específico da AOSU. Não altere sua senha AOSU apenas por causa deste erro.",
       "connection": "Não foi possível alcançar a nuvem da Tuya.",
       "no_cameras": "Nenhum dispositivo desta conta responde à API de configuração IPC, então não há nada para transmitir.",
       "unknown": "Erro inesperado."

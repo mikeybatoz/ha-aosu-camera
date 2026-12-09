@@ -1135,12 +1135,13 @@ source = { virtual = "." }
 
 [package.dev-dependencies]
 dev = [
+    { name = "aiomqtt" },
+    { name = "cryptography" },
     { name = "ha-ffmpeg" },
     { name = "homeassistant" },
     { name = "pre-commit" },
     { name = "pytest-homeassistant-custom-component" },
     { name = "pyturbojpeg" },
-    { name = "tuya-ipc-p2p-sdk" },
 ]
 lint = [
     { name = "mypy" },
@@ -1151,12 +1152,13 @@ lint = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "aiomqtt", specifier = ">=2.0" },
+    { name = "cryptography", specifier = ">=44.0" },
     { name = "ha-ffmpeg", specifier = "==3.2.2" },
     { name = "homeassistant", specifier = "==2026.8.2" },
     { name = "pre-commit", specifier = "==4.7.0" },
     { name = "pytest-homeassistant-custom-component", specifier = "==0.13.356" },
     { name = "pyturbojpeg", specifier = "==2.6.1" },
-    { name = "tuya-ipc-p2p-sdk", specifier = "==0.1.3" },
 ]
 lint = [
     { name = "mypy", specifier = "==2.4.1" },
@@ -2780,20 +2782,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/a8/4b/29b4ef32e036bb34e4ab51796dd745cdba7ed47ad142a9f4a1eb8e0c744d/tqdm-4.67.1.tar.gz", hash = "sha256:f8aef9c52c08c13a65f30ea34f4e5aac3fd1a34959879d7e59e63027286627f2", size = 169737, upload-time = "2024-11-24T20:12:22.481Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d0/30/dc54f88dd4a2b5dc8a0279bdd7270e735851848b762aeb1c1184ed1f6b14/tqdm-4.67.1-py3-none-any.whl", hash = "sha256:26445eca388f82e72884e0d580d5464cd801a3ea01e63e5601bdff9ba6a48de2", size = 78540, upload-time = "2024-11-24T20:12:19.698Z" },
-]
-
-[[package]]
-name = "tuya-ipc-p2p-sdk"
-version = "0.1.3"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "aiohttp" },
-    { name = "aiomqtt" },
-    { name = "cryptography" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/15/43/e960498bf58c626ac495356c5df652e48c5cb4df97eba6e0e9609b7fa291/tuya_ipc_p2p_sdk-0.1.3.tar.gz", hash = "sha256:7951529cb88ad232ab833f2e24863b02e785eb355632dab6b954953552c3aeb4", size = 164131, upload-time = "2026-11-08T21:54:40.497Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/2d/a0/93e9a097f5127ac7e6b02d30b64adfba320e87244fac125221582db23ecc/tuya_ipc_p2p_sdk-0.1.3-py3-none-any.whl", hash = "sha256:93f040fb8470ecf98f7184a5cab93dac844626b937ccb1c1095d4637ae5a74af", size = 66626, upload-time = "2026-11-08T21:54:39.488Z" },
 ]
 
 [[package]]

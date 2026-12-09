@@ -84,8 +84,8 @@ def config_entry(hass):
     entry = MockConfigEntry(
         domain=DOMAIN,
         data=copy.deepcopy(ENTRY_DATA),
-        title=ENTRY_DATA["email"],
-        unique_id="user-example-com",
+        title=ENTRY_DATA["account"],
+        unique_id="linked-uid-user-example-com",
     )
     entry.add_to_hass(hass)
     return entry

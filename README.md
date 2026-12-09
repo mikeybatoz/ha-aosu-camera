@@ -60,6 +60,10 @@ versions, add this repository to HACS as a custom repository of type
    [latest release](https://github.com/roquerodrigo/ha-tuya-ipc-p2p/releases/latest).
 2. Extract it into `config/custom_components/tuya_ipc_p2p/`.
 3. Restart Home Assistant.
+
+Keep any rollback copy outside `config/custom_components/`. Home Assistant
+scans each directory there as a possible integration; a backup with the same
+manifest domain can make it import the wrong package path.
 <!-- ha-marketplace:exclude-end -->
 
 ## Configuration
@@ -67,12 +71,58 @@ versions, add this repository to HACS as a custom repository of type
 Go to **Settings → Devices & services → Add integration**, search for
 **Tuya IPC P2P** and sign in with the account the cameras belong to.
 
-| Field        | What to enter                                                                  | Default       |
-|--------------|--------------------------------------------------------------------------------|---------------|
-| Email        | The email you use to sign in to the Tuya or Smart Life app                     |               |
-| Password     | The password of that account                                                   |               |
-| Country code | The calling code of the account's country, without the plus sign: 1 for the US, 55 for Brazil |  |
-| Region       | The Tuya data center of the account: United States, Europe, Western Europe, China or India | United States |
+For an AOSU account, enable **Try AOSU linked login (experimental)**. The
+config flow accepts that user's AOSU email and password. The integration signs
+in to AOSU, reads the linked Tuya username and country code from the response,
+then uses the entered password for the linked Tuya UID login. It does not
+extract a separate Tuya password from the AOSU app.
+
+**AOSU profile prerequisite:** linked login also needs the private gateway app
+profile at `/config/.aosu_tuya_profile.json`. It contains app identity and
+signing values, is not included in this repository, and must not be committed or
+shared. The config form's optional device-identity handoff JSON is a separate
+per-install profile; it can help match the AOSU client fingerprint, but it does
+not replace the gateway app profile. This project does not yet provide a
+self-service tool to create that file, so AOSU linked login is not plug-and-play
+for a new installation. Standard Tuya account login does not need this AOSU
+profile.
+
+A fresh AOSU login and first Live View were observed on 2026-12-09 using a
+metadata-only observer. Both AOSU login and the app's linked Tuya login
+completed successfully. The first view then called Tuya's
+`smartlife.m.rtc.config.get` v1.0 action with a `devId` field, followed by
+`smartlife.m.rtc.log`; decoded frames arrived at 2048×1536 and 20 fps. The
+reported codec ID was 20, whose mapping is not confirmed. Request and frame
+values, credentials, tokens, keys, and media bytes were discarded.
+
+The observed AOSU first-view exchange uses the direct Tuya IPC P2P path. The
+AOSU-bundled `ThingApiParams` rewrites logical `thing.*` method names to
+`smartlife.*` before sending them, so the standalone gateway client applies the
+same wire-name conversion to its login methods and uses the observed
+`smartlife.m.rtc.config.get` action. The separate Agora `getPlayInfo` path
+returned an empty channel list in an earlier attempt and is not required by the
+verified P2P playback path.
+
+**Live playback was verified on the target Home Assistant host on 2026-12-09.**
+The integration established a camera session and the dashboard displayed an
+updating V8P image through `camera.video_doorbell`. The dashboard card
+configuration is shown above. This verifies the current V8P/account
+combination only. Other AOSU models and accounts remain unverified; the protocol
+is experimental and can change with vendor updates.
+
+This is separate from AOSU's supported interfaces. AOSU says its
+[battery-powered cameras](https://community.aosulife.com/t/2k-wi-fi-camera-home-assistant-integration/5826/5),
+including the V8P, do not provide RTSP, ONVIF, or NAS/NVR access; its published
+options are the AOSU app or local aosuBase. The direct Tuya P2P path here is an
+experimental compatibility attempt, not an AOSU-supported API.
+
+| Field                | What to enter                                                                 | Default |
+|----------------------|-------------------------------------------------------------------------------|---------|
+| Try AOSU linked login (experimental) | Legacy direct-Tuya experiment; it is not the AOSU Agora playback path | On      |
+| Email                | The email for the selected account                                           |         |
+| Password             | The password for the selected account                                        |         |
+| Country code         | Calling code: `1` for US (`+1` also accepted), `55` for Brazil                 |         |
+| Region               | The account's Tuya data center                                                | US      |
 
 Home Assistant then checks every device on the account once and adds the ones
 that answer as cameras. Setup fails if none of them does.
@@ -115,6 +165,23 @@ Each camera becomes a device with the name it has in the Tuya app.
 Both entities are unavailable while the Tuya account reports the camera as
 offline.
 
+## Home Assistant dashboard
+
+Use the camera entity created by this integration. For the V8P verified on
+the Home Assistant host, the entity is `camera.video_doorbell`:
+
+```yaml
+type: picture-entity
+entity: camera.video_doorbell
+camera_view: live
+show_state: false
+```
+
+If your entity has a different ID, select the camera entity shown under
+**Settings → Devices & services → Tuya IPC P2P**. The `camera_view: live`
+setting makes the card open the stream; a snapshot can still be requested
+through Home Assistant's camera actions.
+
 ## How it works
 
 Home Assistant signs in to your Tuya account and checks it at every scan
@@ -123,12 +190,14 @@ camera, it gets a new key, and Home Assistant picks it up on the next check.
 If Tuya's cloud stops answering for less than five minutes, your cameras keep
 their last known state instead of turning unavailable.
 
-The video does not depend on that check. Each camera sends its pictures
-through Tuya's relay as soon as it is connected, and Home Assistant decrypts
-them. The camera produces a sequence of JPEG pictures and no sound. For
-HomeKit and for players that need H.264 video, Home Assistant converts the
-pictures with its own ffmpeg, only while something is watching and only on an
-address that other computers cannot reach.
+The video does not depend on that check. The camera sends encrypted RTP
+messages through Tuya's relay. Home Assistant decrypts the messages, unwraps
+RTP payload type 95, and reassembles HEVC (H.265) NAL units into Annex-B access
+units. Its ffmpeg decodes those access units to JPEG for snapshots and motion
+detection. For HomeKit and players that need H.264 video, Home Assistant then
+encodes the JPEG frames with ffmpeg only while something is watching; that
+local stream is served on loopback. The current parser handles video; audio
+has not yet been added to the published stream.
 
 When the connection drops, Home Assistant reconnects on its own, waiting a
 little longer after each failed attempt.
@@ -143,8 +212,8 @@ sensitivity** times that amount.
 ## Troubleshooting
 
 **Sign-in fails with "The email, password, country code or region is wrong".**
-Check that the country code has no plus sign and that the region is the one
-your account was created in.
+Enter `1` for a US account (`+1` is also accepted), and select the region where
+the account was created.
 
 **Setup says no device on the account answers.** None of the devices on the
 account answered as a camera this integration can stream. Check that you

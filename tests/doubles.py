@@ -19,10 +19,11 @@ JPEG = b64decode(
 )
 
 ENTRY_DATA = {
-    "email": "user@example.com",
+    "account": "user@example.com",
     "password": "hunter2",
-    "country_code": "55",
+    "country_code": "1",
     "region": "us",
+    "login_with_uid": True,
     "cameras": [{"device_id": DEVICE_ID, "name": "Feeder", "local_key": LOCAL_KEY}],
 }
 
@@ -43,6 +44,15 @@ class FakeCameraStream:
         self.motion_detected = False
         self.needs_power_cycle = False
         self.last_frame: bytes | None = None
+        self.stage = "stopped"
+        self.last_error_type: str | None = None
+        self.media_record_count = 0
+        self.media_decrypt_failures = 0
+        self.control_record_count = 0
+        self.media_packet_count = 0
+        self.conversation_segment_counts: dict[int, int] = {}
+        self.conversation_push_counts: dict[int, int] = {}
+        self.invalid_segment_count = 0
         self.viewer_count = 0
         self.start_calls = 0
         self.stop_calls = 0
@@ -64,11 +74,13 @@ class FakeCameraStream:
 
     async def async_start(self) -> None:
         self.running = True
+        self.stage = "starting"
         self.start_calls += 1
 
     async def async_stop(self) -> None:
         self.running = False
         self.streaming = False
+        self.stage = "stopped"
         self.stop_calls += 1
 
     async def async_close(self) -> None:

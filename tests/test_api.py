@@ -3,19 +3,28 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from tuya_ipc_p2p_sdk import (
-    TuyaDevice,
-    TuyaIpcP2pAuthenticationError,
-    TuyaIpcP2pConnectionError,
-    TuyaIpcP2pError,
-    TuyaIpcP2pProtocolError,
-)
 
 from custom_components.tuya_ipc_p2p.api import TuyaIpcP2pApiClient
 from custom_components.tuya_ipc_p2p.exceptions import (
     TuyaIpcP2pApiClientAuthenticationError,
     TuyaIpcP2pApiClientCommunicationError,
     TuyaIpcP2pApiClientError,
+)
+from custom_components.tuya_ipc_p2p.tuya_ipc_p2p_sdk import (
+    AOSU_CONFIGURATION_FAILURE,
+    AOSU_CONNECTION_FAILURE,
+    AOSU_LINKAGE_FAILURE,
+    AOSU_LOGIN_FAILURE,
+    TuyaDevice,
+    TuyaIpcP2pAuthenticationError,
+    TuyaIpcP2pConnectionError,
+    TuyaIpcP2pError,
+    TuyaIpcP2pProtocolError,
+)
+from custom_components.tuya_ipc_p2p.tuya_ipc_p2p_sdk.aosu_auth import (
+    AosuConfigurationError,
+    AosuConnectionError,
+    AosuLoginError,
 )
 
 CAMERA = TuyaDevice("cam-1", "Feeder", "cwwsq", "0123456789abcdef")
@@ -91,6 +100,55 @@ async def test_closing_releases_the_sdk_client(sdk):
 async def test_sdk_errors_never_escape_the_boundary(sdk, raised, expected):
     sdk.async_login = AsyncMock(side_effect=raised)
     with pytest.raises(expected):
+        await _client().async_verify_credentials()
+
+
+async def test_safe_linked_gateway_code_survives_api_boundary(sdk):
+    sdk.async_login = AsyncMock(
+        side_effect=TuyaIpcP2pAuthenticationError(
+            "Failed to complete the linked UID password login",
+            gateway_code="MOCK_GATEWAY_REJECTED",
+        )
+    )
+
+    with pytest.raises(TuyaIpcP2pApiClientAuthenticationError) as error:
+        await _client().async_verify_credentials()
+
+    assert "MOCK_GATEWAY_REJECTED" in str(error.value)
+    assert "hunter2" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("AOSU account or password was rejected", AOSU_LOGIN_FAILURE),
+        (
+            "AOSU login succeeded but returned no linked Tuya username",
+            AOSU_LINKAGE_FAILURE,
+        ),
+    ],
+)
+async def test_aosu_errors_keep_the_failing_stage(sdk, message, expected):
+    sdk.async_login = AsyncMock(side_effect=AosuLoginError(message))
+    with pytest.raises(TuyaIpcP2pApiClientAuthenticationError, match=expected):
+        await _client().async_verify_credentials()
+
+
+async def test_aosu_connection_error_keeps_the_failing_stage(sdk):
+    sdk.async_login = AsyncMock(side_effect=AosuConnectionError("private detail"))
+
+    with pytest.raises(
+        TuyaIpcP2pApiClientCommunicationError, match=AOSU_CONNECTION_FAILURE
+    ) as error:
+        await _client().async_verify_credentials()
+
+    assert "private detail" not in str(error.value)
+
+
+async def test_aosu_configuration_error_is_not_mislabeled_as_auth(sdk):
+    sdk.async_login = AsyncMock(side_effect=AosuConfigurationError("invalid region"))
+
+    with pytest.raises(TuyaIpcP2pApiClientError, match=AOSU_CONFIGURATION_FAILURE):
         await _client().async_verify_credentials()
 
 

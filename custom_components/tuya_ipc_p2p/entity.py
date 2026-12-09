@@ -11,7 +11,7 @@ from .const import ATTRIBUTION, DOMAIN, MANUFACTURER, MODEL
 from .coordinator import TuyaIpcP2pDataUpdateCoordinator
 
 if TYPE_CHECKING:
-    from tuya_ipc_p2p_sdk import CameraStream
+    from .tuya_ipc_p2p_sdk import CameraStream
 
     from .data import TuyaIpcP2pCameraState, TuyaIpcP2pPayload
 

@@ -2,42 +2,58 @@
   "config": {
     "step": {
       "user": {
-        "title": "Tuya account",
-        "description": "Sign in with the account the cameras belong to. Every device on it is probed once, and the ones that answer the IPC config API are imported as cameras.",
+        "title": "Tuya / AOSU linked account (experimental)",
+        "description": "Experimental AOSU path: signs in to AOSU, reads the linked Tuya account, then establishes a Tuya IPC P2P camera session. Live playback was verified with one AOSU V8P; other models and accounts may differ.",
         "data": {
-          "email": "Email",
+          "login_with_uid": "Try AOSU linked login (experimental)",
+          "account": "AOSU email (or Tuya email when unchecked)",
           "password": "Password",
-          "country_code": "Country code",
-          "region": "Region"
+          "country_code": "Country calling code",
+          "region": "Region",
+          "client_identity_json": "AOSU device identity handoff (optional)"
         },
         "data_description": {
-          "country_code": "The calling code of the account's country, without a plus sign — 1 for the US, 55 for Brazil.",
-          "region": "The Tuya data centre the account lives in."
+          "login_with_uid": "Enable this for an AOSU account. Live playback was verified with one AOSU V8P; this compatibility path remains experimental.",
+          "country_code": "Enter 1 for the United States. +1 is also accepted; do not use a dash. Enter 55 for Brazil.",
+          "region": "Enter the Tuya region code, such as us. AOSU linked login currently supports us.",
+          "client_identity_json": "Paste the AOSU device identity handoff JSON. It contains a stable device fingerprint, so keep it private. It does not contain session tokens."
         }
       },
       "reauth_confirm": {
         "title": "Sign in again",
         "description": "The Tuya cloud rejected the stored credentials. The cameras already configured are kept.",
         "data": {
-          "email": "Email",
+          "login_with_uid": "Try AOSU linked login (experimental)",
+          "account": "AOSU email (or Tuya email when unchecked)",
           "password": "Password",
-          "country_code": "Country code",
-          "region": "Region"
+          "country_code": "Country calling code",
+          "region": "Region",
+          "client_identity_json": "AOSU device identity handoff (optional)"
         }
       },
       "reconfigure": {
         "title": "Tuya account",
         "description": "Update the account and refresh the list of cameras it exposes.",
         "data": {
-          "email": "Email",
+          "login_with_uid": "Try AOSU linked login (experimental)",
+          "account": "AOSU email (or Tuya email when unchecked)",
           "password": "Password",
-          "country_code": "Country code",
-          "region": "Region"
+          "country_code": "Country calling code",
+          "region": "Region",
+          "client_identity_json": "AOSU device identity handoff (optional)"
         }
       }
     },
     "error": {
-      "auth": "The email, password, country code or region is wrong.",
+      "client_identity": "The AOSU identity handoff is not valid. Paste the complete handoff JSON from this app/device, or leave it blank.",
+      "auth": "The account, password, country code or region is wrong.",
+      "aosu_connection": "Could not reach the AOSU login service. Check the connection and try again.",
+      "aosu_config": "AOSU linked login currently supports the US region and a numeric calling code, such as 1. Check these settings.",
+      "aosu_auth": "AOSU rejected the first-stage sign-in. Check the AOSU account, password, country code and region.",
+      "aosu_linkage": "AOSU sign-in succeeded, but its response did not provide a linked Tuya username for this account.",
+      "linked_token": "AOSU sign-in succeeded, but Tuya did not issue a linked UID login token. The AOSU/Tuya app identity and region compatibility is still experimental.",
+      "linked_auth": "AOSU sign-in and Tuya token retrieval succeeded, but Tuya rejected the final linked UID login. The AOSU app passes the same password to this step; this error can still indicate an app identity, signature or provisioning mismatch. Do not change your AOSU password based on this error alone.",
+      "linked_auth_passwd_wrong": "AOSU sign-in and Tuya token retrieval succeeded, but Tuya returned USER_PASSWD_WRONG for the final linked UID request. This code does not tell us whether the linked UID password provisioning or the AOSU-specific request profile caused the rejection. Do not change your AOSU password based on this error alone.",
       "connection": "Could not reach the Tuya cloud.",
       "no_cameras": "No device on this account answers the IPC config API, so there is nothing to stream.",
       "unknown": "Unexpected error."

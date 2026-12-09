@@ -18,6 +18,7 @@ coverage.xml
 # venv / env
 .venv
 .env
+.aosu_tuya_profile.json
 
 
 # Home Assistant configuration

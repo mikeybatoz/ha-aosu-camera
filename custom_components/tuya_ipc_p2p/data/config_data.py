@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 if TYPE_CHECKING:
     from .camera_config import TuyaIpcP2pCameraConfig
@@ -18,8 +18,10 @@ class TuyaIpcP2pConfigData(TypedDict):
     refreshes it.
     """
 
-    email: str
+    account: str
     password: str
     country_code: str
     region: str
+    login_with_uid: bool
     cameras: list[TuyaIpcP2pCameraConfig]
+    client_identity: NotRequired[dict[str, object]]

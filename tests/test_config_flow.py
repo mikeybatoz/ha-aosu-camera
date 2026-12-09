@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.util import slugify
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.tuya_ipc_p2p.const import DOMAIN
@@ -15,15 +16,21 @@ from custom_components.tuya_ipc_p2p.exceptions import (
     TuyaIpcP2pApiClientCommunicationError,
     TuyaIpcP2pApiClientError,
 )
+from custom_components.tuya_ipc_p2p.tuya_ipc_p2p_sdk import (
+    AOSU_CONFIGURATION_FAILURE,
+    AOSU_CONNECTION_FAILURE,
+)
 from tests.doubles import DEVICE_ID, ENTRY_DATA
 
 USER_INPUT = {
-    "email": "user@example.com",
+    "login_with_uid": True,
+    "account": "user@example.com",
     "password": "hunter2",
-    "country_code": "55",
+    "country_code": "1",
     "region": "us",
 }
 NEW_INPUT = {**USER_INPUT, "password": "new-password"}
+LINKED_ACCOUNT_ID = slugify("linked-uid-user@example.com")
 DISCOVERED = [
     {"device_id": DEVICE_ID, "name": "Feeder", "local_key": "0123456789abcdef"}
 ]
@@ -69,7 +76,8 @@ async def test_step_user_success_persists_the_account_and_its_cameras(
     )
     assert result["type"] == FlowResultType.CREATE_ENTRY
     assert result["title"] == "user@example.com"
-    assert result["data"]["email"] == "user@example.com"
+    assert result["data"]["account"] == "user@example.com"
+    assert result["data"]["login_with_uid"] is True
     assert result["data"]["region"] == "us"
     assert result["data"]["cameras"] == DISCOVERED
 
@@ -81,7 +89,7 @@ async def test_step_user_success_sets_unique_id(
     await hass.config_entries.flow.async_configure(
         flow["flow_id"], user_input=USER_INPUT
     )
-    assert hass.config_entries.async_entries(DOMAIN)[0].unique_id == "user_example_com"
+    assert hass.config_entries.async_entries(DOMAIN)[0].unique_id == LINKED_ACCOUNT_ID
 
 
 async def test_step_user_duplicate_aborts(hass, api_client, enable_custom_integrations):
@@ -127,9 +135,88 @@ async def test_step_user_maps_failures_onto_form_errors(
     assert result["errors"]["base"] == expected
 
 
+async def test_step_user_distinguishes_linked_uid_rejection(
+    hass, enable_custom_integrations
+):
+    error = TuyaIpcP2pApiClientAuthenticationError(
+        "Failed to complete the linked UID password login"
+    )
+    with _patched_client(verify_error=error):
+        flow = await _start_user_flow(hass)
+        result = await hass.config_entries.flow.async_configure(
+            flow["flow_id"], user_input=USER_INPUT
+        )
+    assert result["type"] == FlowResultType.FORM
+    assert result["errors"]["base"] == "linked_auth"
+
+
+async def test_step_user_distinguishes_linked_uid_token_failure(
+    hass, enable_custom_integrations
+):
+    error = TuyaIpcP2pApiClientAuthenticationError(
+        "Failed to obtain the linked UID login token"
+    )
+    with _patched_client(verify_error=error):
+        flow = await _start_user_flow(hass)
+        result = await hass.config_entries.flow.async_configure(
+            flow["flow_id"], user_input=USER_INPUT
+        )
+    assert result["type"] == FlowResultType.FORM
+    assert result["errors"]["base"] == "linked_token"
+
+
+async def test_step_user_distinguishes_aosu_connection_failure(
+    hass, enable_custom_integrations
+):
+    error = TuyaIpcP2pApiClientCommunicationError(AOSU_CONNECTION_FAILURE)
+    with _patched_client(verify_error=error):
+        flow = await _start_user_flow(hass)
+        result = await hass.config_entries.flow.async_configure(
+            flow["flow_id"], user_input=USER_INPUT
+        )
+    assert result["type"] == FlowResultType.FORM
+    assert result["errors"]["base"] == "aosu_connection"
+
+
+async def test_step_user_distinguishes_aosu_configuration_failure(
+    hass, enable_custom_integrations
+):
+    error = TuyaIpcP2pApiClientError(AOSU_CONFIGURATION_FAILURE)
+    with _patched_client(verify_error=error):
+        flow = await _start_user_flow(hass)
+        result = await hass.config_entries.flow.async_configure(
+            flow["flow_id"], user_input=USER_INPUT
+        )
+    assert result["type"] == FlowResultType.FORM
+    assert result["errors"]["base"] == "aosu_config"
+
+
+@pytest.mark.parametrize(
+    ("marker", "expected"),
+    [
+        ("AOSU first-stage login failed", "aosu_auth"),
+        (
+            "AOSU login succeeded without a linked Tuya username",
+            "aosu_linkage",
+        ),
+    ],
+)
+async def test_step_user_distinguishes_aosu_stages(
+    hass, enable_custom_integrations, marker, expected
+):
+    error = TuyaIpcP2pApiClientAuthenticationError(marker)
+    with _patched_client(verify_error=error):
+        flow = await _start_user_flow(hass)
+        result = await hass.config_entries.flow.async_configure(
+            flow["flow_id"], user_input=USER_INPUT
+        )
+    assert result["type"] == FlowResultType.FORM
+    assert result["errors"]["base"] == expected
+
+
 def _existing_entry(hass) -> MockConfigEntry:
     entry = MockConfigEntry(
-        domain=DOMAIN, data=copy.deepcopy(ENTRY_DATA), unique_id="user_example_com"
+        domain=DOMAIN, data=copy.deepcopy(ENTRY_DATA), unique_id=LINKED_ACCOUNT_ID
     )
     entry.add_to_hass(hass)
     return entry
@@ -172,11 +259,11 @@ async def test_reauth_with_another_account_aborts(
     entry = _existing_entry(hass)
     flow = await entry.start_reauth_flow(hass)
     result = await hass.config_entries.flow.async_configure(
-        flow["flow_id"], user_input={**USER_INPUT, "email": "someone@example.com"}
+        flow["flow_id"], user_input={**USER_INPUT, "account": "someone@example.com"}
     )
     assert result["type"] == FlowResultType.ABORT
     assert result["reason"] == "unique_id_mismatch"
-    assert entry.data["email"] == "user@example.com"
+    assert entry.data["account"] == "user@example.com"
 
 
 async def test_reauth_auth_error_shows_auth(hass, enable_custom_integrations):
@@ -210,7 +297,7 @@ async def test_reconfigure_with_another_account_aborts(
     entry = _existing_entry(hass)
     flow = await entry.start_reconfigure_flow(hass)
     result = await hass.config_entries.flow.async_configure(
-        flow["flow_id"], user_input={**USER_INPUT, "email": "someone@example.com"}
+        flow["flow_id"], user_input={**USER_INPUT, "account": "someone@example.com"}
     )
     assert result["type"] == FlowResultType.ABORT
     assert result["reason"] == "unique_id_mismatch"

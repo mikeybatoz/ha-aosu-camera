@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 # credential, so it belongs in a dump no more than the password does. The entry
 # title is the account email.
 TO_REDACT: frozenset[str] = frozenset(
-    {"title", "email", "password", "country_code", "local_key"}
+    {"title", "email", "account", "password", "country_code", "local_key"}
 )
 
 
@@ -52,6 +52,32 @@ async def async_get_config_entry_diagnostics(
             "last_frame_bytes": (
                 len(stream.last_frame) if stream.last_frame is not None else None
             ),
+            "stage": stream.stage,
+            "last_error_type": stream.last_error_type,
+            "media_records": stream.media_record_count,
+            "media_decrypt_failures": stream.media_decrypt_failures,
+            "control_records": stream.control_record_count,
+            "media_packets": stream.media_packet_count,
+            "access_units": stream.access_unit_count,
+            "rtp_sequence_gaps": stream.rtp_sequence_gaps,
+            "parser_rejected_packets": stream.parser_rejected_packets,
+            "conversation_segments": {
+                str(conversation): count
+                for conversation, count in stream.conversation_segment_counts.items()
+            },
+            "conversation_pushes": {
+                str(conversation): count
+                for conversation, count in stream.conversation_push_counts.items()
+            },
+            "conversation_messages": {
+                str(conversation): count
+                for conversation, count in stream.conversation_message_counts.items()
+            },
+            "conversation_message_bytes": {
+                str(conversation): count
+                for conversation, count in stream.conversation_message_bytes.items()
+            },
+            "invalid_segments": stream.invalid_segment_count,
         }
         for device_id, stream in entry.runtime_data.streams.items()
     }

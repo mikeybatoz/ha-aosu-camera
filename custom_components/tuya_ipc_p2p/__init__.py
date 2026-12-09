@@ -49,11 +49,13 @@ async def async_setup_entry(
     device_ids = frozenset(camera["device_id"] for camera in config["cameras"])
 
     client = TuyaIpcP2pApiClient(
-        email=config["email"],
+        email=config.get("account", config.get("email", "")),
         password=config["password"],
         country_code=config["country_code"],
         region=config["region"],
         session=async_get_clientsession(hass),
+        login_with_uid=config.get("login_with_uid", False),
+        aosu_identity=config.get("client_identity"),
     )
     coordinator = TuyaIpcP2pDataUpdateCoordinator(
         hass=hass,
@@ -61,16 +63,18 @@ async def async_setup_entry(
         device_ids=device_ids,
         config_entry=entry,
     )
+    ffmpeg_binary = get_ffmpeg_manager(hass).binary
     streams = {
         camera["device_id"]: client.create_stream(
             device_id=camera["device_id"],
             local_key=camera["local_key"],
             motion_sensitivity=motion_sensitivity,
+            ffmpeg_binary=ffmpeg_binary,
         )
         for camera in config["cameras"]
     }
     stream_server = TuyaIpcP2pStreamServer(
-        hass, streams, get_ffmpeg_manager(hass).binary
+        hass, streams, ffmpeg_binary
     )
     entry.runtime_data = TuyaIpcP2pData(
         client=client,

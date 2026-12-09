@@ -8,14 +8,14 @@ from tests.doubles import DEVICE_ID, JPEG
 
 async def test_the_account_is_redacted(hass, setup_integration):
     diag = await async_get_config_entry_diagnostics(hass, setup_integration)
-    assert diag["entry"]["data"]["email"] == "**REDACTED**"
+    assert diag["entry"]["data"]["account"] == "**REDACTED**"
     assert diag["entry"]["data"]["password"] == "**REDACTED**"
     assert diag["entry"]["data"]["country_code"] == "**REDACTED**"
 
 
 async def test_the_entry_title_is_redacted(hass, setup_integration):
     diag = await async_get_config_entry_diagnostics(hass, setup_integration)
-    assert setup_integration.title == setup_integration.data["email"]
+    assert setup_integration.title == setup_integration.data["account"]
     assert diag["entry"]["title"] == "**REDACTED**"
 
 
@@ -44,8 +44,14 @@ async def test_the_streams_report_what_they_are_doing(
     assert stream["streaming"] is True
     assert stream["motion_detected"] is False
     assert stream["last_frame_bytes"] == len(JPEG)
+    assert stream["stage"] == "starting"
+    assert stream["last_error_type"] is None
+    assert stream["media_records"] == 0
+    assert stream["media_decrypt_failures"] == 0
+    assert stream["conversation_segments"] == {}
 
 
 async def test_a_stream_with_no_frame_yet_reports_none(hass, setup_integration):
     diag = await async_get_config_entry_diagnostics(hass, setup_integration)
     assert diag["streams"][DEVICE_ID]["last_frame_bytes"] is None
+    assert diag["streams"][DEVICE_ID]["stage"] == "stopped"

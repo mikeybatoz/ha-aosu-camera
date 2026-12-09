@@ -55,11 +55,11 @@ class TuyaIpcP2pCamera(TuyaIpcP2pEntity, Camera):
     """
     One Tuya IPC camera, served as MJPEG and JPEG snapshots.
 
-    The device speaks MJPEG and nothing else. This entity serves it directly
-    as multipart MJPEG, and additionally publishes a loopback URL as its
-    stream source, because every ffmpeg-based consumer — the HomeKit bridges
-    above all — is a separate process that can only be handed a URL, and
-    refuses a camera that offers none.
+    The SDK decoder currently delivers JPEG frames. This entity serves those
+    frames as multipart MJPEG, and additionally publishes a loopback URL as
+    its stream source, because ffmpeg-based consumers such as the HomeKit
+    bridges need a URL. This describes the SDK's tested media path; it does
+    not establish that every camera model, including AOSU V8P, uses it.
     """
 
     _attr_name = None
@@ -160,7 +160,7 @@ class TuyaIpcP2pCamera(TuyaIpcP2pEntity, Camera):
                 await response.write((_PART_HEADER % len(frame)).encode())
                 await response.write(frame)
                 await response.write(b"\r\n")
-        except TimeoutError, ConnectionResetError, ConnectionError:
+        except (TimeoutError, ConnectionError):
             LOGGER.debug("An MJPEG viewer of %s went away", self._device_id)
         except asyncio.CancelledError:
             raise

@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 
 class TuyaIpcP2pCredentials(TypedDict):
     """What the user types into the account form."""
 
-    email: str
+    account: str
     password: str
     country_code: str
     region: str
+    login_with_uid: bool
+    client_identity_json: NotRequired[str]

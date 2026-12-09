@@ -7,26 +7,20 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 MANIFEST = ROOT / "custom_components" / "tuya_ipc_p2p" / "manifest.json"
 SDK_PACKAGE = "tuya-ipc-p2p-sdk"
+VENDORED_SDK = ROOT / "custom_components" / "tuya_ipc_p2p" / "tuya_ipc_p2p_sdk"
 
 
 def _manifest() -> dict:
     return json.loads(MANIFEST.read_text(encoding="utf-8"))
 
 
-def test_the_sdk_version_home_assistant_installs_is_the_tested_one():
-    """The manifest pin and the dev-group pin must not drift apart."""
-    requirement = next(
-        item for item in _manifest()["requirements"] if item.startswith(SDK_PACKAGE)
+def test_the_sdk_is_vendored_and_not_installed_as_a_runtime_dependency():
+    """HA installs the reviewed SDK source shipped inside this integration."""
+    assert (VENDORED_SDK / "__init__.py").is_file()
+    assert all(
+        not requirement.startswith(SDK_PACKAGE)
+        for requirement in _manifest()["requirements"]
     )
-    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert requirement in pyproject["dependency-groups"]["dev"]
-
-
-def test_the_sdk_is_pinned_exactly():
-    requirement = next(
-        item for item in _manifest()["requirements"] if item.startswith(SDK_PACKAGE)
-    )
-    assert "==" in requirement
 
 
 def test_the_manifest_declares_what_hacs_and_hassfest_require():
