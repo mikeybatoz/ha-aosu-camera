@@ -29,7 +29,7 @@ class _RtpPacket:
     payload: bytes
 
 
-def _parse_rtp(data: bytes, offset: int) -> _RtpPacket | None:  # noqa: PLR0911
+def _parse_rtp(data: bytes, offset: int) -> _RtpPacket | None:
     """Parse one RTP packet at a known outer-wrapper offset."""
     if len(data) < offset + 12:
         return None
@@ -100,7 +100,7 @@ class HevcRtpDepacketizer:
         self.rejected_packet_count = 0
         self.dropped_access_unit_count = 0
 
-    def feed(self, message: bytes) -> list[bytes]:  # noqa: PLR0912
+    def feed(self, message: bytes) -> list[bytes]:
         """Consume one decrypted relay message and return completed access units."""
         packet = self._find_packet(message)
         if packet is None:

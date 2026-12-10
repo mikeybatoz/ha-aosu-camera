@@ -10,9 +10,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from homeassistant.core import HomeAssistant
-    from .tuya_ipc_p2p_sdk import CameraStream
 
     from .data import TuyaIpcP2pConfigEntry
+    from .tuya_ipc_p2p_sdk import CameraStream
 
 
 class TuyaIpcP2pCameraHealth:

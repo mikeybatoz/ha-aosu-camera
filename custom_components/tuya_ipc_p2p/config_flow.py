@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, TypedDict, cast
 
 import voluptuous as vol
 from homeassistant import config_entries
@@ -51,6 +51,13 @@ if TYPE_CHECKING:
         TuyaIpcP2pConfigEntry,
         TuyaIpcP2pCredentials,
     )
+
+
+class _CameraSelectOption(TypedDict):
+    """An option shown in the camera selection form."""
+
+    value: str
+    label: str
 
 
 def _credentials_schema(defaults: Mapping[str, object] | None = None) -> vol.Schema:
@@ -180,7 +187,7 @@ class TuyaIpcP2pFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                     data=self._entry_data(credentials, selected_cameras),
                 )
 
-        options = [
+        options: list[_CameraSelectOption] = [
             {
                 "value": camera["device_id"],
                 "label": f"{camera['name']} ({camera['device_id']})",
@@ -301,19 +308,15 @@ class TuyaIpcP2pFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> dict[str, str]:
         """Test the account and, when asked, discover its cameras."""
         identity_value = user_input.get("client_identity_json", "")
-        raw_identity = (
-            identity_value.strip() if isinstance(identity_value, str) else ""
-        )
+        raw_identity = identity_value.strip() if isinstance(identity_value, str) else ""
         self._client_identity = None
         if raw_identity:
             try:
                 parsed_identity = json.loads(raw_identity)
                 if not isinstance(parsed_identity, dict):
                     raise ValueError("Identity must be a JSON object")
-                self._client_identity = AosuClientIdentity.from_handoff(
-                    parsed_identity
-                )
-            except (json.JSONDecodeError, ValueError):
+                self._client_identity = AosuClientIdentity.from_handoff(parsed_identity)
+            except json.JSONDecodeError, ValueError:
                 return {"base": "client_identity"}
         client = TuyaIpcP2pApiClient(
             email=user_input["account"],

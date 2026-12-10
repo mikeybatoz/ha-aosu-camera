@@ -204,6 +204,9 @@ class StreamSession:
 
     async def _async_wake_low_power_device(self) -> None:
         """Use the AOSU wake burst when a live viewer starts a new session."""
+        on_wake_dp = self._on_wake_dp
+        if on_wake_dp is None:
+            return
         moto = self._require_moto()
         mqtt_sent = 0
         dp_accepted = 0
@@ -221,7 +224,7 @@ class StreamSession:
                     type(exception).__name__,
                 )
             try:
-                accepted = await self._on_wake_dp(self._config.device_id)
+                accepted = await on_wake_dp(self._config.device_id)
                 if accepted:
                     dp_accepted += 1
                 else:

@@ -13,6 +13,7 @@ from .const import LOGGER
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
+
     from .tuya_ipc_p2p_sdk import CameraStream
 
 # The camera sends a couple of frames a second and a JPEG sequence carries no

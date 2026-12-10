@@ -92,6 +92,44 @@ max-complexity = 25
 # ApiClient and coordinator types from the parent package; a relative parent
 # import is the only form that resolves under both mypy and the HA runtime.
 "**/data/runtime.py" = ["TID252"]
+# This SDK is vendored from its own source repository and keeps that project's
+# lint conventions. The integration-owned modules remain subject to all rules.
+"custom_components/tuya_ipc_p2p/tuya_ipc_p2p_sdk/**/*.py" = [
+    "BLE001",
+    "D202",
+    "D213",
+    "E501",
+    "EM101",
+    "EM102",
+    "FBT001",
+    "FBT002",
+    "FBT003",
+    "FURB188",
+    "I001",
+    "PLR0911",
+    "PLR0912",
+    "PLR0913",
+    "PLR0917",
+    "PLR2004",
+    "RUF022",
+    "S105",
+    "S324",
+    "TID252",
+    "TRY003",
+    "TRY004",
+    "TRY301",
+]
+# These complex setup flows intentionally collect many fields and return
+# distinct form outcomes while preserving detailed user-facing error messages.
+"custom_components/tuya_ipc_p2p/api.py" = ["FBT001", "FBT002", "PLR0913", "PLR0917"]
+"custom_components/tuya_ipc_p2p/config_flow.py" = [
+    "EM101",
+    "PLR0911",
+    "PLR0912",
+    "TRY003",
+    "TRY004",
+    "TRY301",
+]
 "tests/**" = [
     "S101",     # assert is normal in pytest
     "S105",     # hardcoded-password-string is fine for fake test credentials

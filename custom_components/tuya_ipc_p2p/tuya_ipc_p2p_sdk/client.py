@@ -175,7 +175,7 @@ class TuyaIpcP2pClient:
         account = await self.async_login()
         return await self._gateway.async_stream_config(account, device_id, local_key)
 
-    def create_camera_stream(  # noqa: PLR0913, PLR0917 -- one knob per timing the device imposes
+    def create_camera_stream(
         self,
         device_id: str,
         local_key: str,

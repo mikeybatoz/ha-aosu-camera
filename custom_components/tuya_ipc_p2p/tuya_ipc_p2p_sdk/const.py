@@ -12,7 +12,7 @@ CERT_SHA256 = (
     ":0C:F5:57:27:70:2E:A8:5A:D7:B3:22:89:49:F8:88:FE"
 )
 DERIVED_KEY = "jfg5rs5kkmrj5mxahugvucrsvw43t48x"
-APP_SECRET = "r3me7ghmxjevrvnpemwmhw3fxtacphyg"  # noqa: S105
+APP_SECRET = "r3me7ghmxjevrvnpemwmhw3fxtacphyg"
 
 # This signing profile is not AOSU's app identity. The linked-UID flow can
 # reach the token endpoint with it, but the final AOSU-linked login may reject

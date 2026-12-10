@@ -8,7 +8,7 @@ from ..crypto import MEDIA_KEY_SIZE
 from ..exceptions import TuyaIpcP2pProtocolError
 
 _UFRAG_PREFIX = "a=ice-ufrag:"
-_PASSWORD_PREFIX = "a=ice-pwd:"  # noqa: S105
+_PASSWORD_PREFIX = "a=ice-pwd:"
 _AES_KEY_PREFIX = "a=aes-key:"
 
 

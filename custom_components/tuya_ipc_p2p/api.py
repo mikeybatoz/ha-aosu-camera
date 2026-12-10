@@ -21,9 +21,9 @@ from .tuya_ipc_p2p_sdk import (
 )
 from .tuya_ipc_p2p_sdk.aosu_auth import (
     AosuClientIdentity,
-    AosuCredentials,
     AosuConfigurationError,
     AosuConnectionError,
+    AosuCredentials,
     AosuLoginError,
 )
 from .tuya_ipc_p2p_sdk.aosu_cloud import (
@@ -80,7 +80,8 @@ class TuyaIpcP2pApiClient:
     async def async_get_aosu_playback_info(
         self, serial_number: str
     ) -> AosuPlaybackInfo:
-        """Mint fresh AOSU playback credentials for one serial at stream start.
+        """
+        Mint fresh AOSU playback credentials for one serial at stream start.
 
         The result contains short-lived channel/token values and must remain in
         runtime memory; it is intentionally not written into the config entry.

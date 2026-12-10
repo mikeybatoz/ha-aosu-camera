@@ -7,11 +7,11 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from homeassistant.loader import Integration
-    from ..tuya_ipc_p2p_sdk import CameraStream
 
     from ..api import TuyaIpcP2pApiClient
     from ..coordinator import TuyaIpcP2pDataUpdateCoordinator
     from ..stream_server import TuyaIpcP2pStreamServer
+    from ..tuya_ipc_p2p_sdk import CameraStream
 
 
 @dataclass

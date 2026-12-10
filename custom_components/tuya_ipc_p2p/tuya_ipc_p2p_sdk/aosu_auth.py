@@ -87,9 +87,7 @@ def _linux_network_header() -> str | None:
             candidates.append((metric, fields[0]))
     interface = min(candidates)[1] if candidates else None
     if interface is None:
-        return _format_network_header(
-            vpn=False, wifi=False, ipv4=None, available=False
-        )
+        return _format_network_header(vpn=False, wifi=False, ipv4=None, available=False)
 
     interface_path = Path("/sys/class/net") / interface
     try:
@@ -103,9 +101,11 @@ def _linux_network_header() -> str | None:
         if not name.startswith(vpn_prefixes):
             continue
         try:
-            state = (Path("/sys/class/net") / name / "operstate").read_text(
-                encoding="ascii", errors="ignore"
-            ).strip()
+            state = (
+                (Path("/sys/class/net") / name / "operstate")
+                .read_text(encoding="ascii", errors="ignore")
+                .strip()
+            )
         except OSError:
             continue
         if state in {"up", "unknown"}:
@@ -123,11 +123,9 @@ def _linux_network_header() -> str | None:
                 candidate = probe.getsockname()[0]
             ipaddress.IPv4Address(candidate)
             ipv4 = candidate
-        except (OSError, ValueError):
+        except OSError, ValueError:
             pass
-    return _format_network_header(
-        vpn=vpn, wifi=wifi, ipv4=ipv4, available=True
-    )
+    return _format_network_header(vpn=vpn, wifi=wifi, ipv4=ipv4, available=True)
 
 
 @dataclass(frozen=True, slots=True)
@@ -322,7 +320,7 @@ def _request_metadata(
     )
     try:
         device_timezone = datetime.now(ZoneInfo(timezone_id))
-    except (ZoneInfoNotFoundError, ValueError):
+    except ZoneInfoNotFoundError, ValueError:
         device_timezone = local_timezone
     raw_offset = device_timezone.strftime("%z") or "+0000"
     # The Android interceptor formats SimpleDateFormat("Z") as ±HH:MM.

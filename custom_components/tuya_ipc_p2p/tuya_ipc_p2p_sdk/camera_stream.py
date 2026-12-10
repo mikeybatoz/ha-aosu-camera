@@ -50,7 +50,7 @@ class CameraStream:
     cannot connect, and vice versa.
     """
 
-    def __init__(  # noqa: PLR0913, PLR0917 -- one knob per timing the device imposes
+    def __init__(
         self,
         client: TuyaIpcP2pClient,
         device_id: str,

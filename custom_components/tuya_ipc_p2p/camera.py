@@ -153,7 +153,7 @@ class TuyaIpcP2pCamera(TuyaIpcP2pEntity, Camera):
                 await response.write((_PART_HEADER % len(frame)).encode())
                 await response.write(frame)
                 await response.write(b"\r\n")
-        except (TimeoutError, ConnectionError):
+        except TimeoutError, ConnectionError:
             LOGGER.debug("An MJPEG viewer of %s went away", self._device_id)
         except asyncio.CancelledError:
             raise

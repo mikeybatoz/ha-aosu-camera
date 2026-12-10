@@ -51,9 +51,9 @@ if TYPE_CHECKING:
     from types import TracebackType
 
 _REQUEST_TIMEOUT_SECONDS = 20
-_LOGIN_TOKEN_API = "smartlife.m.user.username.token.get"  # noqa: S105
+_LOGIN_TOKEN_API = "smartlife.m.user.username.token.get"
 _LOGIN_API = "smartlife.m.user.email.password.login"
-_LOGIN_UID_TOKEN_API = "thing.m.user.username.token.get"  # noqa: S105
+_LOGIN_UID_TOKEN_API = "thing.m.user.username.token.get"
 _LOGIN_UID_API = "thing.m.user.uid.password.login"
 _RTC_CONFIG_API = "m.ipc.v4.rtc.config.get"
 # Fresh sanitized capture of the first post-login Live View showed the app
@@ -132,7 +132,7 @@ class GatewayClient:
 
     async def async_ensure_profile(self) -> None:
         """Load the private AOSU gateway profile without blocking the event loop."""
-        if not self._aosu_linked or self._profile is not None:
+        if not self._aosu_linked:
             return
         async with self._profile_lock:
             if self._profile is not None:
@@ -144,6 +144,12 @@ class GatewayClient:
                     "AOSU gateway app profile is missing or invalid"
                 ) from exception
             self._composite_key = self._profile.signing_key
+
+    def get_session(self) -> aiohttp.ClientSession:
+        """Return the gateway HTTP session, creating it on first use."""
+        if self._session is None:
+            self._session = aiohttp.ClientSession()
+        return self._session
 
     async def __aenter__(self) -> Self:
         """Enter the context manager."""
@@ -239,11 +245,10 @@ class GatewayClient:
 
     async def _post(self, api: str, params: dict[str, str]) -> str:
         """Send the form and return the raw response text."""
-        if self._session is None:
-            self._session = aiohttp.ClientSession()
+        session = self.get_session()
         try:
             async with asyncio.timeout(_REQUEST_TIMEOUT_SECONDS):
-                response = await self._session.post(
+                response = await session.post(
                     self._url,
                     data=params,
                     headers={

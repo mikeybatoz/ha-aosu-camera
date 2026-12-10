@@ -73,9 +73,7 @@ async def async_setup_entry(
         )
         for camera in config["cameras"]
     }
-    stream_server = TuyaIpcP2pStreamServer(
-        hass, streams, ffmpeg_binary
-    )
+    stream_server = TuyaIpcP2pStreamServer(hass, streams, ffmpeg_binary)
     entry.runtime_data = TuyaIpcP2pData(
         client=client,
         coordinator=coordinator,

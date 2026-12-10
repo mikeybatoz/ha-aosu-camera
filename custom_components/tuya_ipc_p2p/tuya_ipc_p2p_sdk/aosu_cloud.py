@@ -305,9 +305,7 @@ class AosuCloudClient:
                         serial_number=serial,
                         channel=channel,
                         token=token,
-                        device_rtm_channel_id=(
-                            _as_string(item.get("devChannelIdRtm"))
-                        ),
+                        device_rtm_channel_id=(_as_string(item.get("devChannelIdRtm"))),
                         encryption_key=_as_string(item.get("devEncKey")),
                         encryption_kdf_salt=_as_string(item.get("devEncKdfSalt")),
                     )
@@ -326,6 +324,7 @@ class AosuCloudClient:
             expires_at=_safe_int(_first_field(root, "expireTimeRtm")),
             server_time=_safe_int(_first_field(root, "serverTime")),
         )
+
 
 def _safe_int(value: str) -> int | None:
     try:

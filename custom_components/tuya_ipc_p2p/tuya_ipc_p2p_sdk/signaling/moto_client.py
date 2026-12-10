@@ -30,6 +30,8 @@ if TYPE_CHECKING:
 _CONNECT_TIMEOUT_SECONDS = 15
 _KEEPALIVE_SECONDS = 60
 _SOURCE_LENGTH = 4
+_WAKE_NOT_CONNECTED = "Signaling MQTT is not connected"
+_WAKE_PUBLISH_FAILED = "Low-power wake publish failed"
 
 # The brokers present a certificate that does not match the regional hostname,
 # so a verifying context never completes the handshake. The payloads carried on
@@ -151,9 +153,7 @@ class MotoClient:
         """Publish the low-power wake topic used by the bundled camera SDK."""
         client = self._client
         if client is None:
-            raise TuyaIpcP2pConnectionError(
-                "Cannot wake the device before signaling MQTT is connected"
-            )
+            raise TuyaIpcP2pConnectionError(_WAKE_NOT_CONNECTED)
         checksum = zlib.crc32(local_key.encode("utf-8")) & 0xFFFFFFFF
         try:
             await client.publish(
@@ -163,9 +163,7 @@ class MotoClient:
                 retain=False,
             )
         except (aiomqtt.MqttError, OSError) as exception:
-            raise TuyaIpcP2pConnectionError(
-                "Failed to publish the low-power wake message"
-            ) from exception
+            raise TuyaIpcP2pConnectionError(_WAKE_PUBLISH_FAILED) from exception
 
     async def async_send_offer(
         self,
