@@ -4,6 +4,10 @@
   "codeowners": [
     "@roquerodrigo"
   ],
+  "categories": [
+    "security_safety.cameras",
+    "security_safety.doorbells_intercoms"
+  ],
   "config_flow": true,
   "dependencies": [
     "camera",

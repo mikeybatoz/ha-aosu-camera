@@ -54,4 +54,6 @@ async def test_the_streams_report_what_they_are_doing(
 async def test_a_stream_with_no_frame_yet_reports_none(hass, setup_integration):
     diag = await async_get_config_entry_diagnostics(hass, setup_integration)
     assert diag["streams"][DEVICE_ID]["last_frame_bytes"] is None
-    assert diag["streams"][DEVICE_ID]["stage"] == "stopped"
+    # The shared setup fixture opts into keep-connected, so the supervisor
+    # has started even though the camera has not delivered a frame yet.
+    assert diag["streams"][DEVICE_ID]["stage"] == "starting"

@@ -77,6 +77,20 @@ class FakeCameraStream:
         self.streaming = True
         self.notify()
 
+    def register_viewer(self):
+        """Track an HTTP viewer for the stream server tests."""
+        self.viewer_count += 1
+        released = False
+
+        def release() -> None:
+            nonlocal released
+            if released:
+                return
+            released = True
+            self.viewer_count -= 1
+
+        return release
+
     async def async_start(self) -> None:
         self.running = True
         self.stage = "starting"
