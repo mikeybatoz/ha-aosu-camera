@@ -167,32 +167,37 @@ class TuyaIpcP2pStreamServer:
         if stream is None:
             raise web.HTTPNotFound
 
-        if not stream.running:
-            await stream.async_start()
-        if await stream.async_wait_for_frame(_WARMUP_SECONDS) is None:
-            raise web.HTTPServiceUnavailable
-
-        process = await asyncio.create_subprocess_exec(
-            self._ffmpeg_binary,
-            *encoder_arguments(),
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,
-        )
-        response = web.StreamResponse(
-            headers={"Content-Type": "video/mp2t", "Cache-Control": "no-cache"}
-        )
-        await response.prepare(request)
-
-        feeder = asyncio.create_task(_async_feed_encoder(process, stream))
+        release_viewer = stream.register_viewer()
         try:
-            await _async_forward_encoder(process, response)
+            if not stream.running:
+                await stream.async_start()
+            if await stream.async_wait_for_frame(_WARMUP_SECONDS) is None:
+                raise web.HTTPServiceUnavailable
+
+            process = await asyncio.create_subprocess_exec(
+                self._ffmpeg_binary,
+                *encoder_arguments(),
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+            response = web.StreamResponse(
+                headers={"Content-Type": "video/mp2t", "Cache-Control": "no-cache"}
+            )
+            feeder: asyncio.Task[None] | None = None
+            try:
+                await response.prepare(request)
+                feeder = asyncio.create_task(_async_feed_encoder(process, stream))
+                await _async_forward_encoder(process, response)
+            finally:
+                if feeder is not None:
+                    feeder.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await feeder
+                await _async_terminate(process)
+            return response
         finally:
-            feeder.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await feeder
-            await _async_terminate(process)
-        return response
+            release_viewer()
 
 
 async def _async_feed_encoder(

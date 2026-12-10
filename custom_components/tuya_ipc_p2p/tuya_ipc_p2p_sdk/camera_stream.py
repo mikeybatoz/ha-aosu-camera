@@ -78,6 +78,7 @@ class CameraStream:
         self._busy_refusals = 0
         self._motion = MotionDetector(self._on_motion, motion_sensitivity)
         self._subscribers: set[asyncio.Queue[bytes]] = set()
+        self._external_viewers = 0
         self._state_listeners: list[Callable[[], None]] = []
         self._last_frame: bytes | None = None
         self._last_frame_at = 0.0
@@ -132,7 +133,21 @@ class CameraStream:
     @property
     def viewer_count(self) -> int:
         """How many consumers are currently reading the frame stream."""
-        return len(self._subscribers)
+        return len(self._subscribers) + self._external_viewers
+
+    def register_viewer(self) -> Callable[[], None]:
+        """Track a URL-based viewer until its HTTP response closes."""
+        self._external_viewers += 1
+        released = False
+
+        def release() -> None:
+            nonlocal released
+            if released:
+                return
+            released = True
+            self._external_viewers -= 1
+
+        return release
 
     @property
     def local_key(self) -> str:
@@ -386,7 +401,17 @@ class CameraStream:
         self._stage = "fetching_uid"
         uid = await self._client.async_uid()
         self._stage = "starting_session"
-        session = StreamSession(config, identity, uid, self._on_access_unit)
+        session = StreamSession(
+            config,
+            identity,
+            uid,
+            self._on_access_unit,
+            on_wake_dp=(
+                self._client.async_publish_wireless_wake_dp
+                if self._client.aosu_linked
+                else None
+            ),
+        )
         self._session = session
         try:
             await session.async_start()

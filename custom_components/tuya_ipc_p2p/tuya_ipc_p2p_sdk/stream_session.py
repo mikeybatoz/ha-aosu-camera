@@ -28,7 +28,7 @@ from .signaling import (
 from .transport import IceResponder, RelaySession
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Awaitable, Callable
 
     from .json_types import JsonValue
     from .models import MqttIdentity, RelayToken, StreamConfig
@@ -40,6 +40,8 @@ _RELAY_DIAL_ATTEMPTS = 12
 _RELAY_DIAL_BACKOFF_SECONDS = 3.0
 _DISCONNECT_GRACE_SECONDS = 0.3
 _RENDEZVOUS_SUFFIX_LENGTH = 8
+_WAKE_FIRST_WAVE_ATTEMPTS = 4
+_WAKE_SECOND_WAVE_ATTEMPTS = 8
 
 
 class StreamSession:
@@ -57,6 +59,7 @@ class StreamSession:
         identity: MqttIdentity,
         uid: str,
         on_access_unit: Callable[[bytes], None],
+        on_wake_dp: Callable[[str], Awaitable[bool]] | None = None,
     ) -> None:
         """Bind the session to one config and the callback its frames go to."""
         loop = asyncio.get_running_loop()
@@ -64,6 +67,7 @@ class StreamSession:
         self._identity = identity
         self._uid = uid
         self._on_access_unit = on_access_unit
+        self._on_wake_dp = on_wake_dp
         self._depacketizer = HevcRtpDepacketizer()
         self._candidates: list[str] = []
         self._candidate_tasks: set[asyncio.Task[None]] = set()
@@ -172,6 +176,9 @@ class StreamSession:
 
         self._stage = "connecting_signaling"
         await self._async_connect_signaling(p2p.session_id)
+        if self._on_wake_dp is not None:
+            self._stage = "waking_device"
+            await self._async_wake_low_power_device()
         self._stage = "publishing_offer"
         await self._async_publish_offer(offer, trace_id, token)
         self._stage = "gathering_candidates"
@@ -194,6 +201,56 @@ class StreamSession:
         await self._relay.async_wait_for_video(_VIDEO_TIMEOUT_SECONDS)
         self._stage = "receiving_video"
         LOGGER.debug("The video conversation is up")
+
+    async def _async_wake_low_power_device(self) -> None:
+        """Use the AOSU wake burst when a live viewer starts a new session."""
+        moto = self._require_moto()
+        mqtt_sent = 0
+        dp_accepted = 0
+
+        async def attempt(index: int, wave: str) -> None:
+            nonlocal mqtt_sent, dp_accepted
+            try:
+                await moto.async_publish_wireless_wake(self._config.local_key)
+                mqtt_sent += 1
+            except TuyaIpcP2pError as exception:
+                LOGGER.warning(
+                    "AOSU wake MQTT publish failed on %s attempt %s (%s)",
+                    wave,
+                    index,
+                    type(exception).__name__,
+                )
+            try:
+                accepted = await self._on_wake_dp(self._config.device_id)
+                if accepted:
+                    dp_accepted += 1
+                else:
+                    LOGGER.debug(
+                        "AOSU wake DP publish was not acknowledged on %s attempt %s",
+                        wave,
+                        index,
+                    )
+            except TuyaIpcP2pError as exception:
+                LOGGER.warning(
+                    "AOSU wake DP publish failed on %s attempt %s (%s)",
+                    wave,
+                    index,
+                    type(exception).__name__,
+                )
+
+        LOGGER.debug("Starting AOSU low-power wake sequence")
+        for index in range(_WAKE_FIRST_WAVE_ATTEMPTS):
+            await attempt(index + 1, "wave 1")
+            if index + 1 < _WAKE_FIRST_WAVE_ATTEMPTS:
+                await asyncio.sleep(0.5)
+        for index in range(_WAKE_SECOND_WAVE_ATTEMPTS):
+            await asyncio.sleep(2.0)
+            await attempt(index + 1, "wave 2")
+        LOGGER.debug(
+            "AOSU wake attempts complete (MQTT published=%s, DP accepted=%s)",
+            mqtt_sent,
+            dp_accepted,
+        )
 
     async def _async_connect_signaling(self, session_id: str) -> None:
         """Connect the signaling broker before anything is published on it."""

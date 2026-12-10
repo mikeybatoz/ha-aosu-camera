@@ -155,15 +155,17 @@ Open the integration and select **Configure**. Changes apply right away.
 
 | Option             | Default | Range                     | Effect |
 |--------------------|---------|---------------------------|--------|
-| Keep connected     | On      | On or off                 | Keeps each camera connected, so video and snapshots are ready instantly. While it is on, the Tuya app cannot connect to the cameras. |
+| Keep connected     | Off     | On or off                 | Off leaves battery cameras asleep until you open live view. Dashboard thumbnails use the cached frame and do not wake the camera. On keeps the session open continuously. |
 | Motion sensitivity | 6       | 1 to 60, in steps of 0.5  | How much a frame has to stand out from a quiet scene to count as motion. Lower catches more and gives more false alarms. |
 | Scan interval      | 300 s   | 60 s or more              | How often the account is checked for camera names, online state and new keys. It does not affect the video. |
 
-These cameras accept one connection at a time. With **Keep connected** off, Home
-Assistant connects when you open the camera and lets go of it a minute after
-the last viewer leaves, so the Tuya app can use it again. The first snapshot
-after an idle period shows the last picture the camera sent while it
-reconnects, which takes several seconds.
+These cameras accept one connection at a time. With **Keep connected** off,
+dashboard thumbnails do not start a session. Use a Picture Entity card with
+`camera_view: auto`; tapping the card opens its live-view dialog, which starts
+the session and sends the AOSU low-power wake sequence. Home Assistant releases
+the session one minute after the last live viewer leaves. Set `camera_view:
+live` only if you want the dashboard itself to keep the camera awake while the
+view is open.
 
 ## Entities
 
@@ -186,16 +188,19 @@ this integration. For example, if Home Assistant assigned the entity ID
 ```yaml
 type: picture-entity
 entity: camera.video_doorbell
-camera_view: live
+camera_view: auto
 show_state: false
+tap_action:
+  action: more-info
 ```
 
 For another camera or account, replace that entity ID with the one shown under
 **Settings → Devices & services → Tuya IPC P2P**. You can also add the card in
 the dashboard editor without YAML: **Add card → Picture Entity → Entity**,
-choose the integration's camera, and set the camera view to **Live**. The card
-opens the integration's stream when frames are available; it cannot compensate
-for a session that has not produced video.
+choose the integration's camera, and leave the camera view on **Auto**. Tapping
+the card opens live view. Setting the card to **Live** starts streaming as soon
+as the dashboard renders it, which keeps a battery camera awake for as long as
+that view is open.
 
 For a complete one-view dashboard example, see
 [`examples/aosu-camera-dashboard.yaml`](examples/aosu-camera-dashboard.yaml).

@@ -84,7 +84,7 @@
           "scan_interval": "Scan interval"
         },
         "data_description": {
-          "keep_connected": "Hold the camera session open so video and snapshots are ready instantly. These cameras serve one client at a time, so while this is on the Tuya app cannot connect to them. Turn it off to share a camera: the session then comes up on demand and is released a minute after the last viewer leaves.",
+          "keep_connected": "Keep the camera session open continuously. When off (default), dashboard thumbnails use the cached frame and do not wake the battery camera. Opening live view starts the session; it is released one minute after the last live viewer leaves.",
           "motion_sensitivity": "How much a frame has to differ from the one before it to count as motion, as a multiple of the difference this camera shows when nothing is happening. Lower catches more and reports more false alarms.",
           "scan_interval": "How often the account is polled for camera names, availability and rotated local keys. It does not affect the video, which is pushed."
         }

@@ -426,6 +426,22 @@ class GatewayClient:
         )
         return StreamConfig.from_json(result, device_id, local_key)
 
+    async def async_publish_wireless_wake_dp(
+        self, session: AccountSession, device_id: str
+    ) -> bool:
+        """Publish the AOSU low-power camera wake datapoint."""
+        result = await self.async_call(
+            "thing.m.device.dp.publish",
+            "1.0",
+            {
+                "gwId": device_id,
+                "devId": device_id,
+                "dps": dump_json({"149": True}).decode("utf-8"),
+            },
+            session,
+        )
+        return result is True
+
     async def async_list_devices(self, session: AccountSession) -> list[TuyaDevice]:
         """Return every device on the account, across all of its homes."""
         if self._aosu_linked:

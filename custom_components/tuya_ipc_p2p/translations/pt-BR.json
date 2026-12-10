@@ -84,7 +84,7 @@
           "scan_interval": "Intervalo de atualização"
         },
         "data_description": {
-          "keep_connected": "Mantém a sessão da câmera aberta para que o vídeo e as fotos estejam prontos na hora. Estas câmeras atendem um cliente por vez, então, enquanto isto estiver ligado, o app da Tuya não consegue se conectar a elas. Desligue para compartilhar uma câmera: a sessão passa a subir sob demanda e é liberada um minuto depois que o último espectador sai.",
+          "keep_connected": "Mantém a sessão da câmera aberta continuamente. Desativado (padrão), as miniaturas do painel usam a última imagem e não ativam a câmera a bateria. Abrir a visualização ao vivo inicia a sessão; ela é encerrada um minuto depois que o último espectador sai.",
           "motion_sensitivity": "O quanto um quadro precisa diferir do anterior para contar como movimento, como um múltiplo da diferença que esta câmera apresenta quando nada acontece. Valores menores detectam mais e geram mais alarmes falsos.",
           "scan_interval": "Com que frequência a conta é consultada em busca de nomes, disponibilidade e chaves locais rotacionadas das câmeras. Não afeta o vídeo, que é enviado pela própria câmera."
         }

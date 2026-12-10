@@ -127,6 +127,19 @@ class TuyaIpcP2pClient:
         """Return the account uid the signaling payloads are addressed from."""
         return (await self.async_account()).uid
 
+    @property
+    def aosu_linked(self) -> bool:
+        """Whether this client logs in through AOSU's linked Tuya identity."""
+        return self._login_with_uid
+
+    async def async_publish_wireless_wake_dp(self, device_id: str) -> bool:
+        """Publish the low-power camera wake datapoint."""
+        return await self._async_with_session(
+            lambda account: self._gateway.async_publish_wireless_wake_dp(
+                account, device_id
+            )
+        )
+
     async def async_mqtt_identity(self) -> MqttIdentity:
         """Return the signaling broker identity of this account."""
         await self._gateway.async_ensure_profile()

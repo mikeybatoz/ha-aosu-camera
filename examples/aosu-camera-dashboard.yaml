@@ -7,5 +7,7 @@ views:
       - type: picture-entity
         entity: camera.video_doorbell # Replace with the camera entity created by the integration.
         name: Video Doorbell
-        camera_view: live
+        camera_view: auto
         show_state: false
+        tap_action:
+          action: more-info

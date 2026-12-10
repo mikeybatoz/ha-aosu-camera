@@ -16,7 +16,6 @@ from .const import (
     IDLE_SHUTDOWN_SECONDS,
     LOGGER,
     MJPEG_BOUNDARY,
-    SNAPSHOT_WARMUP_SECONDS,
 )
 from .entity import TuyaIpcP2pEntity
 
@@ -121,21 +120,15 @@ class TuyaIpcP2pCamera(TuyaIpcP2pEntity, Camera):
         self, width: int | None = None, height: int | None = None
     ) -> bytes | None:
         """
-        Return the most recent JPEG the camera produced.
+        Return the cached JPEG without waking the battery camera.
 
-        Bringing a cold session up takes several seconds — login, signaling,
-        relay, the channel-0 handshake — and callers time out well before that.
-        So a snapshot answers with the last frame this camera produced and lets
-        the session come up behind it; only the first snapshot after a restart
-        has to wait at all.
+        Dashboard thumbnail polling is not a live viewer. A live viewer calls
+        ``stream_source`` (or opens the MJPEG endpoint), which is where the
+        session is started. Keeping snapshot requests passive means scrolling
+        past a camera card does not wake the device.
         """
         del width, height
-        await self._async_ensure_streaming()
-        self._schedule_idle_shutdown()
-        stream = self.camera_stream
-        if stream.last_frame is not None:
-            return stream.last_frame
-        return await stream.async_wait_for_frame(SNAPSHOT_WARMUP_SECONDS)
+        return self.camera_stream.last_frame
 
     async def handle_async_mjpeg_stream(
         self, request: web.Request

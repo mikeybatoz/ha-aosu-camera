@@ -7,6 +7,7 @@ import contextlib
 import secrets
 import ssl
 import time
+import zlib
 from typing import TYPE_CHECKING
 
 import aiomqtt
@@ -145,6 +146,26 @@ class MotoClient:
     async def async_send_sig_query(self) -> None:
         """Send the signal query that precedes the offer."""
         await self._async_publish(SIG_QUERY_PROTOCOL, {"reqType": "sigQry"})
+
+    async def async_publish_wireless_wake(self, local_key: str) -> None:
+        """Publish the low-power wake topic used by the bundled camera SDK."""
+        client = self._client
+        if client is None:
+            raise TuyaIpcP2pConnectionError(
+                "Cannot wake the device before signaling MQTT is connected"
+            )
+        checksum = zlib.crc32(local_key.encode("utf-8")) & 0xFFFFFFFF
+        try:
+            await client.publish(
+                f"m/w/{self._device_id}",
+                checksum.to_bytes(4, byteorder="big"),
+                qos=0,
+                retain=False,
+            )
+        except (aiomqtt.MqttError, OSError) as exception:
+            raise TuyaIpcP2pConnectionError(
+                "Failed to publish the low-power wake message"
+            ) from exception
 
     async def async_send_offer(
         self,
