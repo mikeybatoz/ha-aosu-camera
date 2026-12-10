@@ -48,10 +48,15 @@ class FakeCameraStream:
         self.last_error_type: str | None = None
         self.media_record_count = 0
         self.media_decrypt_failures = 0
+        self.access_unit_count = 0
+        self.rtp_sequence_gaps = 0
+        self.parser_rejected_packets = 0
         self.control_record_count = 0
         self.media_packet_count = 0
         self.conversation_segment_counts: dict[int, int] = {}
         self.conversation_push_counts: dict[int, int] = {}
+        self.conversation_message_counts: dict[int, int] = {}
+        self.conversation_message_bytes: dict[int, int] = {}
         self.invalid_segment_count = 0
         self.viewer_count = 0
         self.start_calls = 0

@@ -19,6 +19,8 @@ def _default_of(result, key):
 
 
 async def test_the_form_offers_every_option_with_its_default(hass, setup_integration):
+    hass.config_entries.async_update_entry(setup_integration, options={})
+    await hass.async_block_till_done()
     result = await hass.config_entries.options.async_init(setup_integration.entry_id)
     assert result["type"] == FlowResultType.FORM
     assert result["step_id"] == "init"
