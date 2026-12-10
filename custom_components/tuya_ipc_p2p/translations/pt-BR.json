@@ -19,6 +19,13 @@
           "client_identity_json": "Cole o JSON de identidade do dispositivo AOSU. Ele contém uma impressão digital estável do dispositivo, portanto mantenha-o privado. Ele não contém tokens de sessão."
         }
       },
+      "cameras": {
+        "title": "Escolher câmeras",
+        "description": "Escolha quais câmeras desta conta adicionar ao Home Assistant. Todas as câmeras compatíveis encontradas vêm selecionadas por padrão. O ID do dispositivo aparece ao lado do nome para diferenciar câmeras com nomes parecidos.",
+        "data": {
+          "camera_ids": "Câmeras para adicionar"
+        }
+      },
       "reauth_confirm": {
         "title": "Entrar novamente",
         "description": "A nuvem da Tuya rejeitou as credenciais salvas. As câmeras já configuradas são mantidas.",
@@ -53,7 +60,9 @@
       "aosu_linkage": "O login na AOSU foi bem-sucedido, mas a resposta não trouxe um nome de usuário Tuya vinculado a esta conta.",
         "linked_token": "O login na AOSU foi bem-sucedido, mas a Tuya não emitiu um token de login UID vinculado. A compatibilidade de identidade do app e região AOSU/Tuya ainda é experimental.",
         "linked_auth": "O login na AOSU e a obtenção do token Tuya foram bem-sucedidos, mas a Tuya rejeitou o login UID final. O app AOSU envia a mesma senha nesta etapa; o erro ainda pode indicar incompatibilidade de identidade, assinatura ou provisionamento do app. Não altere sua senha AOSU apenas por causa deste erro.",
-        "linked_auth_passwd_wrong": "O login na AOSU e a obtenção do token Tuya foram bem-sucedidos, mas a Tuya retornou USER_PASSWD_WRONG na solicitação final de UID vinculado. Esse código não permite saber se a rejeição veio do provisionamento da senha do UID ou do perfil de solicitação específico da AOSU. Não altere sua senha AOSU apenas por causa deste erro.",
+      "linked_auth_passwd_wrong": "O login na AOSU e a obtenção do token Tuya foram bem-sucedidos, mas a Tuya retornou USER_PASSWD_WRONG na solicitação final de UID vinculado. Esse código não permite saber se a rejeição veio do provisionamento da senha do UID ou do perfil de solicitação específico da AOSU. Não altere sua senha AOSU apenas por causa deste erro.",
+      "no_camera_selected": "Selecione pelo menos uma câmera para continuar.",
+      "camera_selection_invalid": "Só é possível selecionar câmeras encontradas para esta conta.",
       "connection": "Não foi possível alcançar a nuvem da Tuya.",
       "no_cameras": "Nenhum dispositivo desta conta responde à API de configuração IPC, então não há nada para transmitir.",
       "unknown": "Erro inesperado."

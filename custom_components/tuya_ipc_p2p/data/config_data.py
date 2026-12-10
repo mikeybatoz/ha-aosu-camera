@@ -12,10 +12,10 @@ class TuyaIpcP2pConfigData(TypedDict):
     """
     Shape of the account persisted on the config entry.
 
-    The camera list is persisted rather than rediscovered on every setup:
-    discovery probes the IPC config API once per device on the account, which
-    is too heavy to run on a restart. Re-running the flow's reconfigure step
-    refreshes it.
+    The selected camera list is persisted rather than rediscovered on every
+    setup: discovery probes the IPC config API once per device on the account,
+    which is too heavy to run on a restart. Re-running the flow's reconfigure
+    step refreshes it.
     """
 
     account: str

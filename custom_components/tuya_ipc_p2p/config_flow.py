@@ -114,6 +114,7 @@ class TuyaIpcP2pFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         """Start with nothing discovered."""
         self._cameras: list[TuyaIpcP2pCameraConfig] = []
         self._client_identity: AosuClientIdentity | None = None
+        self._pending_credentials: TuyaIpcP2pCredentials | None = None
 
     @staticmethod
     @callback
@@ -136,17 +137,69 @@ class TuyaIpcP2pFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             errors = await self._async_validate(user_input)
             if not errors:
-                await self.async_set_unique_id(_unique_id(user_input))
-                self._abort_if_unique_id_configured()
-                return self.async_create_entry(
-                    title=user_input["account"],
-                    data=self._entry_data(user_input),
-                )
+                self._pending_credentials = user_input
+                return await self.async_step_cameras()
 
         return self.async_show_form(
             step_id="user",
             data_schema=_credentials_schema(
                 cast("Mapping[str, object]", user_input) if user_input else None
+            ),
+            errors=errors,
+        )
+
+    async def async_step_cameras(
+        self,
+        user_input: dict[str, list[str]] | None = None,
+    ) -> config_entries.ConfigFlowResult:
+        """Let the customer choose which discovered cameras to add."""
+        if self._pending_credentials is None:
+            return await self.async_step_user()
+
+        errors: dict[str, str] = {}
+        camera_ids = [camera["device_id"] for camera in self._cameras]
+        if user_input is not None:
+            selected_ids = user_input.get("camera_ids", [])
+            if not selected_ids:
+                errors["base"] = "no_camera_selected"
+            elif any(camera_id not in camera_ids for camera_id in selected_ids):
+                errors["base"] = "camera_selection_invalid"
+            else:
+                credentials = self._pending_credentials
+                selected = set(selected_ids)
+                selected_cameras = [
+                    camera
+                    for camera in self._cameras
+                    if camera["device_id"] in selected
+                ]
+                await self.async_set_unique_id(_unique_id(credentials))
+                self._abort_if_unique_id_configured()
+                self._pending_credentials = None
+                return self.async_create_entry(
+                    title=credentials["account"],
+                    data=self._entry_data(credentials, selected_cameras),
+                )
+
+        options = [
+            {
+                "value": camera["device_id"],
+                "label": f"{camera['name']} ({camera['device_id']})",
+            }
+            for camera in self._cameras
+        ]
+        return self.async_show_form(
+            step_id="cameras",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        "camera_ids", default=camera_ids
+                    ): selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=options,
+                            multiple=True,
+                        )
+                    )
+                }
             ),
             errors=errors,
         )
@@ -225,7 +278,11 @@ class TuyaIpcP2pFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    def _entry_data(self, user_input: TuyaIpcP2pCredentials) -> TuyaIpcP2pConfigData:
+    def _entry_data(
+        self,
+        user_input: TuyaIpcP2pCredentials,
+        cameras: list[TuyaIpcP2pCameraConfig] | None = None,
+    ) -> TuyaIpcP2pConfigData:
         """Assemble what the entry persists: the account and its cameras."""
         data: TuyaIpcP2pConfigData = {
             "account": user_input["account"],
@@ -233,7 +290,7 @@ class TuyaIpcP2pFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
             "country_code": user_input["country_code"],
             "region": user_input["region"],
             "login_with_uid": user_input["login_with_uid"],
-            "cameras": self._cameras,
+            "cameras": self._cameras if cameras is None else cameras,
         }
         if self._client_identity is not None:
             data["client_identity"] = self._client_identity.to_handoff()

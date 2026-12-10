@@ -77,15 +77,24 @@ in to AOSU, reads the linked Tuya username and country code from the response,
 then uses the entered password for the linked Tuya UID login. It does not
 extract a separate Tuya password from the AOSU app.
 
-**AOSU profile prerequisite:** linked login also needs the private gateway app
-profile at `/config/.aosu_tuya_profile.json`. It contains app identity and
-signing values, is not included in this repository, and must not be committed or
-shared. The config form's optional device-identity handoff JSON is a separate
-per-install profile; it can help match the AOSU client fingerprint, but it does
-not replace the gateway app profile. This project does not yet provide a
-self-service tool to create that file, so AOSU linked login is not plug-and-play
-for a new installation. Standard Tuya account login does not need this AOSU
-profile.
+**AOSU app profile:** AOSU linked login also needs shared app identity, separate
+from a user's password or session token. The loader accepts a profile packaged
+beside the gateway code; an existing private `/config/.aosu_tuya_profile.json`
+takes precedence. The current source checkout does not include that profile.
+
+The APK provides useful package, version, SDK, certificate, and protocol
+metadata, but it has not been enough to regenerate the complete native signer
+profile from APK bytes alone. One value is initialized by the app's native
+security layer. The maintainer bundle built for 5.12.11 combines the matching
+APK's provenance with a locally captured profile; it is a private artifact,
+not part of this checkout. A release must be version-matched and validated
+before users can rely on it. Users should not upload an APK or provide another
+person's AOSU login: they enter their own credentials in Home Assistant. The
+optional device-identity handoff JSON is separate and does not replace this app
+profile. Standard Tuya account login does not need the AOSU profile.
+
+Maintainer APK update and release gates are documented in
+[`docs/aosu-apk-onboarding.md`](docs/aosu-apk-onboarding.md).
 
 A fresh AOSU login and first Live View were observed on 2026-12-09 using a
 metadata-only observer. Both AOSU login and the app's linked Tuya login
@@ -124,15 +133,16 @@ experimental compatibility attempt, not an AOSU-supported API.
 | Country code         | Calling code: `1` for US (`+1` also accepted), `55` for Brazil                 |         |
 | Region               | The account's Tuya data center                                                | US      |
 
-Home Assistant then checks every device on the account once and adds the ones
-that answer as cameras. Setup fails if none of them does.
+Home Assistant checks the account once and lists the compatible cameras by
+name and device ID. Choose which cameras to add; all are selected by default.
+Only the selected cameras are saved in this integration entry. Setup fails if
+the account has no compatible cameras.
 
-The camera list is kept, not checked again at every restart. When you add a
-camera to the account or remove one, open the integration and select
-**Reconfigure** to refresh the list. Reconfigure also lets you change the
-password, country code or region, as long as you sign in to the same account.
-After a camera leaves the list, you can delete its device from the device
-page.
+The selected camera list is kept, not checked again at every restart. When you
+add a camera to the account or remove one, use **Reconfigure** to refresh the
+integration's inventory. Reconfigure includes all compatible cameras returned
+by the account and also lets you change the password, country code or region,
+as long as you sign in to the same account.
 
 If Tuya stops accepting the stored password, Home Assistant asks you to sign
 in again. Your cameras are kept.

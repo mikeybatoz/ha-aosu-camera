@@ -19,6 +19,13 @@
           "client_identity_json": "Paste the AOSU device identity handoff JSON. It contains a stable device fingerprint, so keep it private. It does not contain session tokens."
         }
       },
+      "cameras": {
+        "title": "Choose cameras",
+        "description": "Choose which cameras from this account to add to Home Assistant. All discovered compatible cameras are selected by default. The device ID is shown beside each camera name to distinguish devices with similar names.",
+        "data": {
+          "camera_ids": "Cameras to add"
+        }
+      },
       "reauth_confirm": {
         "title": "Sign in again",
         "description": "The Tuya cloud rejected the stored credentials. The cameras already configured are kept.",
@@ -46,6 +53,8 @@
     },
     "error": {
       "client_identity": "The AOSU identity handoff is not valid. Paste the complete handoff JSON from this app/device, or leave it blank.",
+      "no_camera_selected": "Select at least one camera to continue.",
+      "camera_selection_invalid": "Only cameras discovered for this account can be selected.",
       "auth": "The account, password, country code or region is wrong.",
       "aosu_connection": "Could not reach the AOSU login service. Check the connection and try again.",
       "aosu_config": "AOSU linked login currently supports the US region and a numeric calling code, such as 1. Check these settings.",

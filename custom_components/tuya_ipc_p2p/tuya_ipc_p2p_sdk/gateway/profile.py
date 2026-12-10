@@ -27,6 +27,7 @@ from ..const import (
 )
 
 DEFAULT_AOSU_PROFILE_PATH = Path("/config/.aosu_tuya_profile.json")
+BUNDLED_AOSU_PROFILE_PATH = Path(__file__).with_name(".aosu_tuya_profile.json")
 PROFILE_PATH_ENV = "AOSU_TUYA_PROFILE_PATH"
 
 
@@ -61,9 +62,23 @@ class GatewayProfileError(ValueError):
 
 
 def aosu_profile_path() -> Path:
-    """Return the profile path, allowing a private path override for tests."""
+    """Select an explicit, packaged, or private Home Assistant profile.
 
-    return Path(os.environ.get(PROFILE_PATH_ENV, DEFAULT_AOSU_PROFILE_PATH))
+    A release can carry the maintainer-provisioned profile derived from its
+    matching AOSU APK. End users then sign in with their own AOSU account; they
+    do not need to provide or run the APK. A private /config profile takes
+    precedence so existing installations can keep their locally provisioned
+    profile while upgrading.
+    """
+
+    configured_path = os.environ.get(PROFILE_PATH_ENV)
+    if configured_path:
+        return Path(configured_path)
+    if DEFAULT_AOSU_PROFILE_PATH.is_file():
+        return DEFAULT_AOSU_PROFILE_PATH
+    if BUNDLED_AOSU_PROFILE_PATH.is_file():
+        return BUNDLED_AOSU_PROFILE_PATH
+    return DEFAULT_AOSU_PROFILE_PATH
 
 
 def load_aosu_gateway_profile(path: Path | None = None) -> GatewayProfile:
