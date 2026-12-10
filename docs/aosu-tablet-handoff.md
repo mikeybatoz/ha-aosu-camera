@@ -34,5 +34,6 @@ linked Tuya UID login. Short-lived session values are obtained at runtime. The
 phone or tablet and the AOSU app are not needed for normal streaming after
 setup.
 
-Live playback has been verified on one V8P/account combination. Other models
-and accounts remain unverified.
+A prior run displayed live video on one V8P/account combination. The current
+fresh-install path has not yet reproduced media delivery; other models and
+accounts remain unverified.

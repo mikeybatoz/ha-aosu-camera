@@ -1,0 +1,11 @@
+title: AOSU Cameras
+views:
+  - title: Cameras
+    path: aosu-cameras
+    icon: mdi:doorbell-video
+    cards:
+      - type: picture-entity
+        entity: camera.video_doorbell # Replace with the camera entity created by the integration.
+        name: Video Doorbell
+        camera_view: live
+        show_state: false

@@ -1,8 +1,9 @@
 # AOSU headless stream sidecar: boundary and verification plan
 
-> Historical investigation notes. The verified Home Assistant playback path
-> uses direct Tuya IPC P2P. This Agora sidecar is not implemented or required
-> for the current integration; see the README for current setup and limits.
+> Historical investigation notes. A direct Tuya IPC P2P path was previously
+> observed, but the current fresh-install test reaches control signaling and
+> times out before media arrives. This Agora sidecar is not implemented; see
+> the README for current setup and limits.
 
 This is a protocol investigation plan, not a working AOSU client. It keeps
 Agora out of Home Assistant Core and does not invent AOSU signing, wake
@@ -34,8 +35,9 @@ The existing Tuya/Smart Life integration is the strongest reuse candidate for
 a headless stream: its Python client performs its own gateway login, obtains a
 per-session IPC configuration, signals the camera, and receives direct Tuya
 P2P media without keeping an Android app running. That proves the architecture
-for supported Tuya cameras. This repository now verifies that direct path on
-one AOSU V8P/account; other models and accounts remain unverified.
+for supported Tuya cameras. An earlier run displayed the AOSU V8P on one
+account, but the current fresh-install test does not reproduce media delivery;
+other models and accounts are also unverified.
 
 The AOSU compatibility attempt has new runtime evidence. A sanitized fresh
 login on 2026-12-09 showed both AOSU authentication and the official app's
@@ -49,12 +51,12 @@ validate; the older Agora interpretation is not confirmed by this capture.
 Earlier host attempts retrieved a Tuya login token but the final linked-UID
 login failed. The client was later aligned with the AOSU app's `thing.*` to
 `smartlife.*` API-name mapping and the observed RTC config action. The current
-Home Assistant run then completed the linked login, opened the direct Tuya IPC
-P2P session, and displayed live video. The prior password error is historical,
-not the current status.
+fresh Home Assistant run completes linked login and receives channel-0
+control replies, but times out without opening a media conversation. A
+previous V8P image display has not yet been reproduced from a clean install.
 
-The older AOSU `getPlayInfo`/Agora route returned an empty channel list and is
-not used by the verified V8P playback path. Linux ARM64 RTM/RTC compatibility,
+The older AOSU `getPlayInfo`/Agora route returned an empty channel list and has
+not been shown to provide video. Linux ARM64 RTM/RTC compatibility,
 wake acknowledgements, and raw RTC media format remain open only for anyone
 choosing to pursue a separate Agora sidecar.
 
@@ -274,6 +276,6 @@ The APK route is now traced through the exact IoT Retrofit client: `AuthWebServi
 
 ## Fresh AOSU account-login capture — 2026-12-09
 
-The official app completed a fresh AOSU login followed by linked Tuya login. Later, the Home Assistant integration completed its linked login and displayed live V8P video through the direct Tuya IPC P2P path. Secret request/response values were excluded from repository files; no captured session token is reused. The separate AOSU `getPlayInfo`/Agora sidecar remains an unimplemented research path and is not part of verified playback.
+The official app completed a fresh AOSU login followed by linked Tuya login. A previous Home Assistant run displayed live V8P video, but the fresh-install run described above has not reproduced the media channel. Secret request/response values were excluded from repository files; no captured session token is reused. The separate AOSU `getPlayInfo`/Agora sidecar remains unimplemented.
 
-The remaining unknowns in this document apply only to a future Agora sidecar. They do not block the verified direct Tuya IPC P2P integration.
+The remaining unknowns in this document apply to a possible Agora sidecar. The immediate blocker is still the missing media conversation in the direct Tuya IPC P2P path.

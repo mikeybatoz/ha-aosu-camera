@@ -110,14 +110,16 @@ AOSU-bundled `ThingApiParams` rewrites logical `thing.*` method names to
 same wire-name conversion to its login methods and uses the observed
 `smartlife.m.rtc.config.get` action. The separate Agora `getPlayInfo` path
 returned an empty channel list in an earlier attempt and is not required by the
-verified P2P playback path.
+experimental direct-P2P attempt. That attempt has not yet reproduced media on
+the fresh Home Assistant host.
 
-**Live playback was verified on the target Home Assistant host on 2026-12-09.**
-The integration established a camera session and the dashboard displayed an
-updating V8P image through `camera.video_doorbell`. The dashboard card
-configuration is shown above. This verifies the current V8P/account
-combination only. Other AOSU models and accounts remain unverified; the protocol
-is experimental and can change with vendor updates.
+An earlier run displayed live V8P images through `camera.video_doorbell` on one
+Home Assistant host. The current fresh-install verification has **not** yet
+reproduced media delivery: authentication and control/signaling complete, but
+the tested host times out before video frames arrive. Treat live playback from
+this checkout as experimental and not yet verified end to end. The dashboard
+card below is the same native Home Assistant UI used for the earlier display;
+it does not create a stream if the integration has not received frames.
 
 This is separate from AOSU's supported interfaces. AOSU says its
 [battery-powered cameras](https://community.aosulife.com/t/2k-wi-fi-camera-home-assistant-integration/5826/5),
@@ -177,8 +179,9 @@ offline.
 
 ## Home Assistant dashboard
 
-Use the camera entity created by this integration. For the V8P verified on
-the Home Assistant host, the entity is `camera.video_doorbell`:
+Add a standard **Picture Entity** card and select the camera entity created by
+this integration. For example, if Home Assistant assigned the entity ID
+`camera.video_doorbell`, the card YAML is:
 
 ```yaml
 type: picture-entity
@@ -187,10 +190,17 @@ camera_view: live
 show_state: false
 ```
 
-If your entity has a different ID, select the camera entity shown under
-**Settings → Devices & services → Tuya IPC P2P**. The `camera_view: live`
-setting makes the card open the stream; a snapshot can still be requested
-through Home Assistant's camera actions.
+For another camera or account, replace that entity ID with the one shown under
+**Settings → Devices & services → Tuya IPC P2P**. You can also add the card in
+the dashboard editor without YAML: **Add card → Picture Entity → Entity**,
+choose the integration's camera, and set the camera view to **Live**. The card
+opens the integration's stream when frames are available; it cannot compensate
+for a session that has not produced video.
+
+For a complete one-view dashboard example, see
+[`examples/aosu-camera-dashboard.yaml`](examples/aosu-camera-dashboard.yaml).
+Change `camera.video_doorbell` to the entity ID Home Assistant assigned to your
+camera before importing the view.
 
 ## How it works
 
