@@ -3,7 +3,7 @@ from __future__ import annotations
 import copy
 from unittest.mock import AsyncMock
 
-from homeassistant.components.camera import async_get_image
+from homeassistant.components.camera import async_get_image, async_get_stream_source
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import (
@@ -38,13 +38,14 @@ async def test_a_snapshot_returns_the_last_frame(
     assert image.content == JPEG
 
 
-async def test_a_snapshot_waits_for_a_cold_session(
+async def test_a_snapshot_returns_cached_frame_without_waiting(
     hass, setup_integration, camera_stream
 ):
-    camera_stream.async_wait_for_frame = AsyncMock(return_value=JPEG)
+    camera_stream.last_frame = JPEG
+    camera_stream.async_wait_for_frame = AsyncMock(return_value=None)
     image = await async_get_image(hass, ENTITY_ID)
     assert image.content == JPEG
-    camera_stream.async_wait_for_frame.assert_awaited()
+    camera_stream.async_wait_for_frame.assert_not_awaited()
 
 
 async def test_the_mjpeg_endpoint_writes_every_frame_it_is_given(
@@ -113,8 +114,7 @@ async def test_on_demand_starts_the_session_only_when_something_asks(
     stream = streams[DEVICE_ID]
     assert stream.start_calls == 0
 
-    stream.last_frame = JPEG
-    await async_get_image(hass, ENTITY_ID)
+    await async_get_stream_source(hass, ENTITY_ID)
     assert stream.start_calls == 1
 
 
@@ -132,8 +132,7 @@ async def test_on_demand_releases_the_session_once_nobody_is_watching(
     await hass.async_block_till_done()
 
     stream = streams[DEVICE_ID]
-    stream.last_frame = JPEG
-    await async_get_image(hass, ENTITY_ID)
+    await async_get_stream_source(hass, ENTITY_ID)
     assert stream.running is True
 
     async_fire_time_changed(
@@ -169,8 +168,7 @@ async def test_a_viewer_still_watching_defers_the_idle_shutdown(
     await hass.async_block_till_done()
 
     stream = streams[DEVICE_ID]
-    stream.last_frame = JPEG
-    await async_get_image(hass, ENTITY_ID)
+    await async_get_stream_source(hass, ENTITY_ID)
     stream.viewer_count = 1
 
     async_fire_time_changed(
@@ -184,10 +182,7 @@ async def test_a_viewer_still_watching_defers_the_idle_shutdown(
 async def test_the_camera_offers_a_stream_source_for_ffmpeg_consumers(
     hass, setup_integration, camera_stream, socket_enabled
 ):
-    from homeassistant.components.camera import (
-        CameraEntityFeature,
-        async_get_stream_source,
-    )
+    from homeassistant.components.camera import CameraEntityFeature
 
     state = hass.states.get(ENTITY_ID)
     assert state.attributes["supported_features"] & CameraEntityFeature.STREAM
@@ -201,8 +196,6 @@ async def test_the_camera_offers_a_stream_source_for_ffmpeg_consumers(
 async def test_asking_for_a_stream_source_brings_the_session_up(
     hass, mock_api_client, streams, enable_custom_integrations, socket_enabled
 ):
-    from homeassistant.components.camera import async_get_stream_source
-
     entry = MockConfigEntry(
         domain=DOMAIN,
         data=copy.deepcopy(ENTRY_DATA),

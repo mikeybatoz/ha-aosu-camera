@@ -27,7 +27,8 @@ def streams() -> dict[str, FakeCameraStream]:
 
 @pytest.fixture
 def mock_api_client(camera_states, streams) -> Generator:
-    def create_stream(device_id, local_key, motion_sensitivity):
+    def create_stream(device_id, local_key, motion_sensitivity, *, ffmpeg_binary=None):
+        del ffmpeg_binary
         stream = FakeCameraStream(device_id, local_key, motion_sensitivity)
         streams[device_id] = stream
         return stream
@@ -84,6 +85,7 @@ def config_entry(hass):
     entry = MockConfigEntry(
         domain=DOMAIN,
         data=copy.deepcopy(ENTRY_DATA),
+        options={"keep_connected": True},
         title=ENTRY_DATA["account"],
         unique_id="linked-uid-user-example-com",
     )

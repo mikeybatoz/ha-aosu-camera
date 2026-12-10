@@ -87,13 +87,15 @@ class TuyaIpcP2pClient:
                 linked_username = self._linked_tuya_username
                 linked_country_code = self._linked_country_code
                 if linked_username is None:
+                    identity = self._aosu_identity
+                    login_kwargs = {"identity": identity} if identity else {}
                     linked = await async_aosu_login(
                         self._email,
                         self._password,
                         self._country_code,
                         self._region,
                         self._http_session or self._gateway.get_session(),
-                        identity=self._aosu_identity,
+                        **login_kwargs,
                     )
                     if not linked.tuya_username:
                         raise AosuLoginError(

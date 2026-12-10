@@ -163,6 +163,11 @@ class TuyaIpcP2pFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         if self._pending_credentials is None:
             return await self.async_step_user()
 
+        # A single discovered camera is the common plug-and-play case. Save it
+        # immediately; keep the picker for accounts with multiple cameras.
+        if user_input is None and len(self._cameras) == 1:
+            user_input = {"camera_ids": [self._cameras[0]["device_id"]]}
+
         errors: dict[str, str] = {}
         camera_ids = [camera["device_id"] for camera in self._cameras]
         if user_input is not None:
