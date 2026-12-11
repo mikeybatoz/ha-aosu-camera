@@ -176,16 +176,29 @@ class StreamSession:
 
         self._stage = "connecting_signaling"
         await self._async_connect_signaling(p2p.session_id)
-        if self._on_wake_dp is not None:
-            self._stage = "waking_device"
-            await self._async_wake_low_power_device()
-        self._stage = "publishing_offer"
-        await self._async_publish_offer(offer, trace_id, token)
-        self._stage = "gathering_candidates"
-        await self._async_gather_candidates(p2p.ice_password)
+        wake_task: asyncio.Task[None] | None = None
+        try:
+            if self._on_wake_dp is not None:
+                self._stage = "waking_device"
+                # Send one wake attempt before the P2P offer, then let the
+                # remaining wake burst run alongside session negotiation.
+                first_wake_sent = asyncio.Event()
+                wake_task = asyncio.create_task(
+                    self._async_wake_low_power_device(first_wake_sent)
+                )
+                await first_wake_sent.wait()
+            self._stage = "publishing_offer"
+            await self._async_publish_offer(offer, trace_id, token)
+            self._stage = "gathering_candidates"
+            await self._async_gather_candidates(p2p.ice_password)
 
-        self._stage = "waiting_for_answer"
-        answer = await self._async_await_answer()
+            self._stage = "waiting_for_answer"
+            answer = await self._async_await_answer()
+        finally:
+            if wake_task is not None:
+                if not wake_task.done():
+                    wake_task.cancel()
+                await asyncio.gather(wake_task, return_exceptions=True)
         self._answer_key = answer.aes_key
         LOGGER.debug("The device answered (ufrag %s)", answer.ice_ufrag)
 
@@ -202,7 +215,9 @@ class StreamSession:
         self._stage = "receiving_video"
         LOGGER.debug("The video conversation is up")
 
-    async def _async_wake_low_power_device(self) -> None:
+    async def _async_wake_low_power_device(
+        self, first_attempt_sent: asyncio.Event | None = None
+    ) -> None:
         """Use the AOSU wake burst when a live viewer starts a new session."""
         on_wake_dp = self._on_wake_dp
         if on_wake_dp is None:
@@ -242,13 +257,19 @@ class StreamSession:
                 )
 
         LOGGER.debug("Starting AOSU low-power wake sequence")
-        for index in range(_WAKE_FIRST_WAVE_ATTEMPTS):
-            await attempt(index + 1, "wave 1")
-            if index + 1 < _WAKE_FIRST_WAVE_ATTEMPTS:
-                await asyncio.sleep(0.5)
-        for index in range(_WAKE_SECOND_WAVE_ATTEMPTS):
-            await asyncio.sleep(2.0)
-            await attempt(index + 1, "wave 2")
+        try:
+            for index in range(_WAKE_FIRST_WAVE_ATTEMPTS):
+                await attempt(index + 1, "wave 1")
+                if index == 0 and first_attempt_sent is not None:
+                    first_attempt_sent.set()
+                if index + 1 < _WAKE_FIRST_WAVE_ATTEMPTS:
+                    await asyncio.sleep(0.5)
+            for index in range(_WAKE_SECOND_WAVE_ATTEMPTS):
+                await asyncio.sleep(2.0)
+                await attempt(index + 1, "wave 2")
+        finally:
+            if first_attempt_sent is not None and not first_attempt_sent.is_set():
+                first_attempt_sent.set()
         LOGGER.debug(
             "AOSU wake attempts complete (MQTT published=%s, DP accepted=%s)",
             mqtt_sent,
