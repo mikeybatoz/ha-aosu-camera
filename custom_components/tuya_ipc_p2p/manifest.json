@@ -1,6 +1,9 @@
 {
   "domain": "tuya_ipc_p2p",
   "name": "Tuya IPC P2P (AOSU linked UID, experimental)",
+  "after_dependencies": [
+    "mqtt"
+  ],
   "categories": [
     "security_safety.cameras",
     "security_safety.doorbells_intercoms"
@@ -16,9 +19,6 @@
     "frontend",
     "http",
     "panel_custom"
-  ],
-  "after_dependencies": [
-    "mqtt"
   ],
   "documentation": "https://github.com/mikeybatoz/ha-aosu-camera",
   "integration_type": "hub",
