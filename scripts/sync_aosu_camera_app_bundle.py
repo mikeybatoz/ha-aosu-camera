@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
+from sys import exit as sys_exit
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "custom_components" / "tuya_ipc_p2p"
@@ -19,9 +20,9 @@ def _inside(path: Path, parent: Path) -> bool:
 def main() -> None:
     """Copy tracked runtime files and remove stale files from the app bundle."""
     if not SOURCE.is_dir() or not APP_ROOT.is_dir():
-        raise SystemExit("Run this script from the repository containing both trees.")
+        sys_exit("Run this script from the repository containing both trees.")
     if BUNDLE_ROOT.resolve().parent != (APP_ROOT / "custom_components").resolve():
-        raise SystemExit("Refusing to write outside the AOSU app bundle directory.")
+        sys_exit("Refusing to write outside the AOSU app bundle directory.")
 
     source_files = {
         path.relative_to(SOURCE)
@@ -37,7 +38,7 @@ def main() -> None:
         source = SOURCE / relative
         destination = BUNDLE_ROOT / relative
         if not _inside(destination, BUNDLE_ROOT):
-            raise SystemExit(f"Refusing to write an unexpected path: {destination}")
+            sys_exit(f"Refusing to write an unexpected path: {destination}")
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, destination)
 
@@ -46,13 +47,16 @@ def main() -> None:
             continue
         if path.relative_to(BUNDLE_ROOT) not in source_files:
             if not _inside(path, BUNDLE_ROOT):
-                raise SystemExit(f"Refusing to remove an unexpected path: {path}")
+                sys_exit(f"Refusing to remove an unexpected path: {path}")
             path.unlink()
 
-    for path in sorted(BUNDLE_ROOT.rglob("*"), key=lambda item: len(item.parts), reverse=True):
+    paths = sorted(
+        BUNDLE_ROOT.rglob("*"), key=lambda item: len(item.parts), reverse=True
+    )
+    for path in paths:
         if path.is_dir() and not path.is_symlink() and not any(path.iterdir()):
             if not _inside(path, BUNDLE_ROOT):
-                raise SystemExit(f"Refusing to remove an unexpected directory: {path}")
+                sys_exit(f"Refusing to remove an unexpected directory: {path}")
             path.rmdir()
 
 

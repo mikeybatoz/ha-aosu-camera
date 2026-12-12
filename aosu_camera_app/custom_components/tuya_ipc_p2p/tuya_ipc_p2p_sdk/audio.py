@@ -230,7 +230,7 @@ class AudioRecordLayoutProbe:
         self._sizes: dict[int, int] = {}
         self._rtp_candidates: dict[tuple[int, int, int], dict[str, int]] = {}
         self._exact_length_offsets: dict[int, int] = {}
-        self._first_av_layout: dict[str, int | bool] | None = None
+        self._first_av_layout: dict[str, object] | None = None
         self._first_record_prefix_hex: str | None = None
         self._finished = False
 

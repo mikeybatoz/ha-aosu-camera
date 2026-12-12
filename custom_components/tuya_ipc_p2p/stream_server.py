@@ -6,7 +6,6 @@ import asyncio
 import contextlib
 import secrets
 import socket
-from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -19,6 +18,8 @@ from .tuya_ipc_p2p_sdk.audio import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from homeassistant.core import HomeAssistant
 
     from .tuya_ipc_p2p_sdk import CameraStream
@@ -262,7 +263,11 @@ class TuyaIpcP2pStreamServer:
         if runner is not None:
             await runner.cleanup()
 
-    async def _async_serve(self, request: web.Request) -> web.StreamResponse:
+    # Keep the request-scoped process and viewer lifecycle together so cleanup
+    # always runs for each early return, disconnect, and cancellation path.
+    async def _async_serve(  # noqa: PLR0912, PLR0915
+        self, request: web.Request
+    ) -> web.StreamResponse:
         """Encode one camera for as long as the consumer keeps reading."""
         if request.match_info["token"] != self._token:
             raise web.HTTPNotFound
@@ -299,7 +304,8 @@ class TuyaIpcP2pStreamServer:
                 ),
             )
             if self._audio_input is not None:
-                assert audio_queue is not None and audio_port is not None
+                if audio_queue is None or audio_port is None:
+                    raise RuntimeError
                 audio_sender = await _async_start_audio_sender(
                     audio_queue, self._audio_input, audio_port
                 )

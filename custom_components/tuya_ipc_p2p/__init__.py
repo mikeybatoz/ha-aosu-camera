@@ -159,7 +159,7 @@ async def async_setup_entry(
     # registration problem must not prevent the camera integration from loading.
     try:
         await async_register_aosu_panel(hass, entry.entry_id)
-    except Exception:
+    except Exception:  # noqa: BLE001
         LOGGER.exception("Could not register the AOSU Camera sidebar panel")
 
     # A camera that has stopped answering offers comes back only when someone
@@ -197,7 +197,7 @@ async def async_unload_entry(
     if unloaded:
         try:
             async_remove_aosu_panel_entry(hass, entry.entry_id)
-        except Exception:
+        except Exception:  # noqa: BLE001
             LOGGER.exception("Could not remove the AOSU Camera sidebar panel")
     return unloaded
 

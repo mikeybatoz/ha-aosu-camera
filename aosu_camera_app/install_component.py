@@ -58,7 +58,8 @@ def install() -> None:
     if installed_version >= bundled_version:
         _write_status(
             "preserved",
-            "The installed integration is the same version or newer; its files were preserved.",
+            "The installed integration is the same version or newer; "
+            "its files were preserved.",
         )
         return
 
@@ -71,7 +72,7 @@ def install() -> None:
     try:
         shutil.rmtree(TARGET)
         shutil.copytree(SOURCE, TARGET)
-    except Exception:
+    except (OSError, shutil.Error):
         if TARGET.exists():
             shutil.rmtree(TARGET)
         shutil.copytree(backup, TARGET)

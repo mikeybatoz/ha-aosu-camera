@@ -5,7 +5,7 @@
 # directory as a managed project; ``[tool.uv] package = false`` keeps
 # uv from trying to build/install it.
 name = "ha-tuya-ipc-p2p"
-version = "1.2.5"
+version = "2.0.0"
 description = "Home Assistant integration for the native P2P video of Tuya IPC cameras"
 requires-python = ">=3.14.2"
 
@@ -44,6 +44,7 @@ omit = ["*/custom_components/tuya_ipc_p2p/tuya_ipc_p2p_sdk/*"]
 [tool.mypy]
 python_version = "3.14"
 files = ["custom_components/tuya_ipc_p2p"]
+exclude = ["aosu_camera_app/custom_components/.*"]
 ignore_missing_imports = true
 follow_imports = "silent"
 strict_optional = true
@@ -63,6 +64,7 @@ check_untyped_defs = false
 # Ruff config mirrors Home Assistant core's pyproject.toml.
 [tool.ruff]
 target-version = "py314"
+extend-exclude = ["aosu_camera_app/custom_components"]
 
 [tool.ruff.format]
 exclude = ["*.md"]  # ruff 0.16 formats Python blocks in Markdown; docs keep their own layout
@@ -92,6 +94,18 @@ max-complexity = 25
 # ApiClient and coordinator types from the parent package; a relative parent
 # import is the only form that resolves under both mypy and the HA runtime.
 "**/data/runtime.py" = ["TID252"]
+"custom_components/tuya_ipc_p2p/data/stream_diagnostics.py" = ["TID252"]
+"aosu_camera_app/server.py" = [
+    "E501",  # Long adjacent strings keep the setup page template readable.
+    "INP001", # This server runs as a script inside the app container.
+    "PLR0911", # Each early return maps to a distinct HTTP response.
+    "Q003",  # HTML/JavaScript literals contain many double quotes.
+    "S608",  # The HTML template is static and interpolated status text is escaped.
+]
+"aosu_camera_app/install_component.py" = [
+    "E501",  # Keep user-facing status text readable.
+    "INP001", # This installer runs as a standalone container script.
+]
 # This SDK is vendored from its own source repository and keeps that project's
 # lint conventions. The integration-owned modules remain subject to all rules.
 "custom_components/tuya_ipc_p2p/tuya_ipc_p2p_sdk/**/*.py" = [

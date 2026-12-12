@@ -5,12 +5,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, TypedDict
 
 if TYPE_CHECKING:
-    from custom_components.tuya_ipc_p2p.tuya_ipc_p2p_sdk.audio import (
-        AudioPacketMetadata,
-    )
-    from custom_components.tuya_ipc_p2p.tuya_ipc_p2p_sdk.stream_session import (
-        ControlReplySummary,
-    )
+    from tuya_ipc_p2p.tuya_ipc_p2p_sdk.audio import AudioPacketMetadata
+    from tuya_ipc_p2p.tuya_ipc_p2p_sdk.stream_session import ControlReplySummary
 
 
 class TuyaIpcP2pStreamDiagnostics(TypedDict):

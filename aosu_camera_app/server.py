@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import secrets
+from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -19,16 +20,16 @@ NONCE = secrets.token_urlsafe(24)
 def page(status: dict[str, str]) -> bytes:
     """Render setup status without exposing supervisor credentials."""
     needs_restart = status.get("state") in {"installed", "upgraded"}
-    state_title = {
+    state_title = escape({
         "installed": "Integration installed",
         "upgraded": "Integration updated",
         "preserved": "Existing integration preserved",
         "error": "Integration setup needs attention",
-    }.get(status.get("state", ""), "Integration setup")
-    state_copy = status.get(
+    }.get(status.get("state", ""), "Integration setup"))
+    state_copy = escape(status.get(
         "message",
         "Open the Home Assistant integration setup to continue.",
-    )
+    ))
     restart_button = (
         '<button id="restart">Restart Home Assistant Core</button>'
         if needs_restart
@@ -97,7 +98,8 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
+        """Serve the setup/status page through the Supervisor ingress proxy."""
         if not self._allowed():
             self._send(403, "text/plain; charset=utf-8", b"Ingress only")
             return
@@ -107,7 +109,8 @@ class Handler(BaseHTTPRequestHandler):
             status = {"state": "preserved"}
         self._send(200, "text/html; charset=utf-8", page(status))
 
-    def do_POST(self) -> None:  # noqa: N802
+    def do_POST(self) -> None:
+        """Request a one-time Core restart after integration installation."""
         if not self._allowed() or not self.path.rstrip("/").endswith("/restart"):
             self._send(404, "application/json", b'{"message":"Not found"}')
             return
@@ -148,7 +151,7 @@ class Handler(BaseHTTPRequestHandler):
             method="POST",
         )
         try:
-            with urlopen(request, timeout=8):
+            with urlopen(request, timeout=8):  # noqa: S310
                 pass
         except HTTPError:
             self._send(
@@ -180,4 +183,4 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()  # noqa: S104
