@@ -53,6 +53,15 @@ class FakeCameraStream:
         self.audio_record_bytes = 0
         self.audio_record_sizes: tuple[int, ...] = ()
         self.last_audio_record_at = 0.0
+        self.audio_rtp_packet_count = 0
+        self.audio_empty_rtp_packet_count = 0
+        self.audio_payload_type_counts: dict[int, int] = {}
+        self.audio_record_prefix_hex: str | None = None
+        self.last_audio_packet_metadata: dict[str, int | bool] | None = None
+        self.audio_sequence_gaps = 0
+        self.audio_packets_recent = False
+        self.control_reply_metadata: list[dict[str, int | str]] = []
+        self.audio_parser_rejected_packets = 0
         self.access_unit_count = 0
         self.rtp_sequence_gaps = 0
         self.parser_rejected_packets = 0

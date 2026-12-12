@@ -64,14 +64,16 @@ async def test_the_options_are_persisted(hass, setup_integration):
 async def test_aac_and_wide_sample_rates_are_available(hass, setup_integration):
     result = await hass.config_entries.options.async_init(setup_integration.entry_id)
     schema = result["data_schema"].schema
-    codec_selector = next(
+    codec_field = next(
         item for item in schema if getattr(item, "schema", item) == CONF_AUDIO_CODEC
     )
-    rate_selector = next(
+    rate_field = next(
         item
         for item in schema
         if getattr(item, "schema", item) == CONF_AUDIO_SAMPLE_RATE
     )
+    codec_selector = schema[codec_field]
+    rate_selector = schema[rate_field]
 
     assert "aac" in [option["value"] for option in codec_selector.config.options]
     rate_values = [option["value"] for option in rate_selector.config.options]
