@@ -1,17 +1,18 @@
 {
   "domain": "tuya_ipc_p2p",
   "name": "Tuya IPC P2P (AOSU linked UID, experimental)",
-  "codeowners": [
-    "@mikeybatoz"
-  ],
   "categories": [
     "security_safety.cameras",
     "security_safety.doorbells_intercoms"
+  ],
+  "codeowners": [
+    "@mikeybatoz"
   ],
   "config_flow": true,
   "dependencies": [
     "camera",
     "ffmpeg",
+    "frontend",
     "http",
     "panel_custom"
   ],
