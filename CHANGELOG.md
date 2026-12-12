@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.1] - 2026-12-12
+
+### Fixes
+
+- Refresh the cached camera thumbnail with a double-buffered image swap so the
+  AOSU Camera panel does not blink while it updates.
+
 ## [2.0.0] - 2026-12-12
 
 ### Features

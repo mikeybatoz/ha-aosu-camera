@@ -15,6 +15,9 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
     this._events = [];
     this._previewTimer = undefined;
     this._previewImageUrl = undefined;
+    this._previewLoadGeneration = 0;
+    this._previewActiveSlot = -1;
+    this._previewLoading = false;
     this.shadowRoot.addEventListener("click", (event) => this._onClick(event));
   }
 
@@ -27,6 +30,8 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
 
   disconnectedCallback() {
     this._generation += 1;
+    this._previewLoadGeneration += 1;
+    this._previewLoading = false;
     clearInterval(this._previewTimer);
     this._previewTimer = undefined;
   }
@@ -100,7 +105,12 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
           place-items:center;background:#101820;border-radius:13px;box-shadow:0 10px 28px #111c2580; }
         .mount,.preview-button { width:100%;height:100%;display:block; }
         .preview-button { position:relative;padding:0;border:0;background:#101820;color:inherit; }
-        .preview-img { width:100%;height:100%;display:block;object-fit:contain; }
+        .preview-img { position:absolute;inset:0;width:100%;height:100%;display:block;
+          object-fit:contain;opacity:0;transition:opacity 160ms ease; }
+        .preview-img.active { opacity:1; }
+        .preview-placeholder { position:absolute;inset:0;display:grid;place-items:center;
+          padding:20px;color:#d0dbe2;text-align:center; }
+        .preview-placeholder[hidden] { display:none; }
         .preview-hint { position:absolute;right:14px;bottom:14px;padding:8px 12px;
           border-radius:18px;background:#14232dcc;color:white;font-size:12px; }
         .empty,.fallback { min-height:220px;display:flex;align-items:center;justify-content:center;
@@ -210,6 +220,10 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
     const generation = ++this._generation;
     if (!mount || !entityId) return;
     clearInterval(this._previewTimer);
+    this._previewImageUrl = undefined;
+    this._previewLoadGeneration += 1;
+    this._previewActiveSlot = -1;
+    this._previewLoading = false;
     mount.innerHTML = '<div class="fallback">Loading the last camera image…</div>';
     this._updatePreview(this._hass?.states?.[entityId], true);
     this._previewTimer = setInterval(() => {
@@ -226,19 +240,56 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
     if (!imageUrl) {
       if (this._previewImageUrl !== null) {
         this._previewImageUrl = null;
+        this._previewLoadGeneration += 1;
+        this._previewActiveSlot = -1;
+        this._previewLoading = false;
         mount.innerHTML = '<div class="fallback">No camera image is cached yet.' +
           '<button class="primary" data-action="open-camera">Open Live View</button></div>';
       }
       return;
     }
-    const existingImage = mount.querySelector(".preview-img");
-    if (imageUrl === this._previewImageUrl && existingImage && !refresh) return;
-    this._previewImageUrl = imageUrl;
+    if (imageUrl !== this._previewImageUrl || !mount.querySelector(".preview-button")) {
+      this._previewImageUrl = imageUrl;
+      this._previewLoadGeneration += 1;
+      this._previewActiveSlot = -1;
+      this._previewLoading = false;
+      mount.innerHTML = '<button class="preview-button" data-action="open-camera" ' +
+        'aria-label="Open Live View"><img class="preview-img" alt="" aria-hidden="true">' +
+        '<img class="preview-img" alt="" aria-hidden="true"><span class="preview-placeholder">' +
+        'Loading the last camera image…</span><span class="preview-hint">Tap to open Live View</span></button>';
+    }
+    if (!refresh && this._previewActiveSlot >= 0) return;
+    if (this._previewLoading) return;
+
+    const generation = this._previewLoadGeneration;
+    const images = mount.querySelectorAll(".preview-img");
+    const targetSlot = this._previewActiveSlot === 0 ? 1 : 0;
+    const targetImage = images[targetSlot];
+    if (!targetImage) return;
+
     const image = new URL(imageUrl, window.location.href);
     image.searchParams.set("aosu_refresh", String(Date.now()));
-    mount.innerHTML = '<button class="preview-button" data-action="open-camera" ' +
-      'aria-label="Open Live View"><img class="preview-img" src="' + esc(image.toString()) +
-      '" alt="Latest camera image"><span class="preview-hint">Tap to open Live View</span></button>';
+    this._previewLoading = true;
+    targetImage.onload = () => {
+      if (generation !== this._previewLoadGeneration) return;
+      if (this._previewActiveSlot >= 0) {
+        images[this._previewActiveSlot].classList.remove("active");
+      }
+      targetImage.classList.add("active");
+      this._previewActiveSlot = targetSlot;
+      const placeholder = mount.querySelector(".preview-placeholder");
+      if (placeholder) placeholder.hidden = true;
+      this._previewLoading = false;
+    };
+    targetImage.onerror = () => {
+      if (generation !== this._previewLoadGeneration) return;
+      const placeholder = mount.querySelector(".preview-placeholder");
+      if (placeholder && this._previewActiveSlot < 0) {
+        placeholder.textContent = "Camera image unavailable; tap to open Live View.";
+      }
+      this._previewLoading = false;
+    };
+    targetImage.src = image.toString();
   }
 
   _onClick(event) {

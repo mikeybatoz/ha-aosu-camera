@@ -1,5 +1,9 @@
 # AOSU Camera Suite App Changelog
 
+## 2.0.1
+
+- Fix thumbnail blinking while the panel refreshes the cached camera image.
+
 ## 2.0.0
 
 - First public App release for Home Assistant OS (`aarch64` and `amd64`).

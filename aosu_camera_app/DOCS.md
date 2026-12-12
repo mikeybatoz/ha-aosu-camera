@@ -6,6 +6,7 @@ the camera, create camera entities, or run a second video session. The
 integration remains the only camera client.
 
 Version 2.0.0 adds the companion app package and the AOSU-inspired sidebar panel.
+Version 2.0.1 fixes thumbnail flicker while refreshing the cached image.
 The panel reads the existing camera entity. Its preview uses the latest cached
 image; tapping it opens the native Home Assistant Live View so the integration's
 existing on-demand wake and single-session handling remain in control.
