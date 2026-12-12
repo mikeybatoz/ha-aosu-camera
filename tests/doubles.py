@@ -77,10 +77,21 @@ class FakeCameraStream:
         self.stop_calls = 0
         self.frames: list[bytes] = []
         self._listeners: list = []
+        self._audio_subscribers: set[asyncio.Queue] = set()
 
     def add_state_listener(self, listener):
         self._listeners.append(listener)
         return lambda: self._listeners.remove(listener)
+
+    def subscribe_audio_packets(self):
+        """Return an audio queue and unregister callback like the real stream."""
+        queue = asyncio.Queue()
+        self._audio_subscribers.add(queue)
+
+        def release() -> None:
+            self._audio_subscribers.discard(queue)
+
+        return queue, release
 
     def notify(self) -> None:
         for listener in list(self._listeners):

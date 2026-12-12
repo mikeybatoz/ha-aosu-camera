@@ -72,11 +72,11 @@ async def test_aac_and_wide_sample_rates_are_available(hass, setup_integration):
         for item in schema
         if getattr(item, "schema", item) == CONF_AUDIO_SAMPLE_RATE
     )
-    codec_selector = schema[codec_field]
-    rate_selector = schema[rate_field]
+    codec_options = schema[codec_field].config["options"]
+    rate_options = schema[rate_field].config["options"]
 
-    assert "aac" in [option["value"] for option in codec_selector.config.options]
-    rate_values = [option["value"] for option in rate_selector.config.options]
+    assert "aac" in [option["value"] for option in codec_options]
+    rate_values = [option["value"] for option in rate_options]
     assert "7350" in rate_values
     assert "96000" in rate_values
 
