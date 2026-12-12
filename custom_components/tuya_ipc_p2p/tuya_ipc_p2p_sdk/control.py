@@ -124,6 +124,21 @@ def start_sequence(credential: str, username: str = AUTH_USERNAME) -> tuple[byte
     )
 
 
+def build_audio_talk_start(session_index: int = 0) -> bytes:
+    """Build the Tuya IPC audio-talk start command used by ThingCameraSDK.
+
+    The APK calls ``StartAudioTalk(0, ...)`` for its live session and sends
+    two little-endian uint32 values: session index 0 and operation 0 (start).
+    The command is type 8 with a zero flag and an eight-byte payload.
+    """
+    return build_command(8, 0, 0, _uint32(session_index) + _uint32(0))
+
+
+def build_audio_talk_stop(session_index: int = 0) -> bytes:
+    """Build the corresponding speaker-stop command from the APK call path."""
+    return build_command(0, 0, 0, _uint32(session_index) + _uint32(1))
+
+
 def is_control(plaintext: bytes) -> bool:
     """Whether a decrypted record is a channel-0 message rather than media."""
     return (
@@ -151,7 +166,7 @@ def audio_metadata_from_control_payload(payload: bytes) -> dict[str, JsonValue]:
     """Extract audio-related JSON fields without retaining arbitrary replies."""
     try:
         value: object = json.loads(payload.rstrip(b"\x00").decode("utf-8"))
-    except UnicodeDecodeError, json.JSONDecodeError:
+    except (UnicodeDecodeError, json.JSONDecodeError):
         return {}
 
     fields: dict[str, JsonValue] = {}

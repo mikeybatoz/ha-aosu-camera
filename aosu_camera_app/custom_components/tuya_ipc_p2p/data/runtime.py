@@ -9,7 +9,9 @@ if TYPE_CHECKING:
     from homeassistant.loader import Integration
 
     from ..api import TuyaIpcP2pApiClient
+    from ..aosu_event_monitor import AosuCloudEventMonitor
     from ..coordinator import TuyaIpcP2pDataUpdateCoordinator
+    from ..frigate_faces import FrigateFaceManager
     from ..stream_server import TuyaIpcP2pStreamServer
     from ..tuya_ipc_p2p_sdk import CameraStream
 
@@ -30,3 +32,5 @@ class TuyaIpcP2pData:
     integration: Integration
     stream_server: TuyaIpcP2pStreamServer
     streams: dict[str, CameraStream] = field(default_factory=dict)
+    event_monitors: dict[str, AosuCloudEventMonitor] = field(default_factory=dict)
+    frigate_face_managers: dict[str, FrigateFaceManager] = field(default_factory=dict)

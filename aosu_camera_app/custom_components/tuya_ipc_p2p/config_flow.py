@@ -321,7 +321,7 @@ class TuyaIpcP2pFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                 if not isinstance(parsed_identity, dict):
                     raise ValueError("Identity must be a JSON object")
                 self._client_identity = AosuClientIdentity.from_handoff(parsed_identity)
-            except json.JSONDecodeError, ValueError:
+            except (json.JSONDecodeError, ValueError):
                 return {"base": "client_identity"}
         client = TuyaIpcP2pApiClient(
             email=user_input["account"],

@@ -20,3 +20,47 @@ capture_audio_packets:
           max: 15
           step: 1
           mode: slider
+start_audio_talk:
+  name: Start camera talkback
+  description: >-
+    Start microphone-to-camera audio on the camera's existing live P2P session.
+    This service can wake the camera and opens its live session if needed.
+  fields:
+    device_id:
+      name: Camera device ID
+      description: The device ID shown in the integration's camera diagnostics.
+      required: true
+      selector:
+        text:
+send_audio_talk_data:
+  name: Send microphone audio
+  description: >-
+    Send one base64-encoded PCM16 little-endian microphone chunk after starting
+    talkback. The current AOSU V8P profile is 16 kHz mono; chunks are framed
+    into the Tuya SDK's 320-byte records.
+  fields:
+    device_id:
+      name: Camera device ID
+      description: The device ID shown in the integration's camera diagnostics.
+      required: true
+      selector:
+        text:
+    pcm:
+      name: PCM audio
+      description: Base64-encoded PCM16 little-endian audio, up to 8192 bytes.
+      required: true
+      selector:
+        text:
+stop_audio_talk:
+  name: Stop camera talkback
+  description: >-
+    Stop microphone-to-camera audio. If talkback started the live session and
+    no other viewer is using it, the session is released unless Keep Connected
+    is enabled.
+  fields:
+    device_id:
+      name: Camera device ID
+      description: The device ID shown in the integration's camera diagnostics.
+      required: true
+      selector:
+        text:

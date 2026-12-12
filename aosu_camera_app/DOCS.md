@@ -7,6 +7,13 @@ integration remains the only camera client.
 
 Version 2.0.0 adds the companion app package and the AOSU-inspired sidebar panel.
 Version 2.0.1 fixes thumbnail flicker while refreshing the cached image.
+Version 2.0.2 adds experimental press-and-hold talkback using the existing P2P session.
+Version 2.0.3 adds Devices, Live View, Events, and nested settings menus based on
+the inspected AOSU navigation. Settings without a supported Home Assistant
+command are shown as unavailable rather than simulated.
+Version 2.0.4 adds the navigation drawer, add/manage shortcut, face-recognition
+menu entry, and a buffered thumbnail refresh to prevent dimming.
+Version 2.0.5 avoids custom-element name collisions when the frontend reloads.
 The panel reads the existing camera entity. Its preview uses the latest cached
 image; tapping it opens the native Home Assistant Live View so the integration's
 existing on-demand wake and single-session handling remain in control.
@@ -33,15 +40,36 @@ camera tokens are entered into this app.
 ## Current feature boundary
 
 The panel shows the existing camera entity, same-session audio packet status,
-and the integration's frame-change motion sensor. Motion is an image-change
-estimate, not an AOSU doorbell ring or person event. Audio profiles are
-configurable in the integration options; the exact wire codec for the AOSU V8P
-is still unknown, so decoded sound is not guaranteed.
+and the integration's motion sensor. With AOSU linked login, the integration
+polls event metadata while video is idle and exposes an Activity event entity
+for automations. Up to 100 event metadata records are stored by Home Assistant,
+and the panel shows the newest 20 after a browser refresh or HA restart.
+Polling does not wake the camera or fetch cloud clips; cloud indexing and
+account access can delay or prevent events. Without that source,
+motion is an image-change estimate available only during live video. Motion
+events are not facial identity or doorbell-ring events. Audio profiles are
+configurable in the integration options. The owner confirmed audible audio
+through Home Assistant on the tested V8P. Captured conversation-2 packets
+(dynamic RTP type 99, 320 bytes at roughly 100 packets/s) and the app's
+16 kHz mono PCM16 callback metadata strongly support PCM16 as the working
+profile, while the proprietary RTP mapping remains an inference.
 
-Talkback and face recognition are not implemented in the current P2P client.
-The talk control remains disabled; the panel does not send invented audio
-commands or infer identities. A verified microphone-to-camera protocol and
-device recognition events are required before those controls can be enabled.
+The panel's press-and-hold Talk control captures microphone audio in the
+browser and sends PCM16 through the current P2P session. It follows Tuya's
+`startAudioTalk`, `sendAudioTalkData`, and stop API sequence, with the V8P
+profile statically mapped to 16 kHz mono PCM16 from APK metadata. The host-side
+uplink framing is not confirmed on a live camera yet. Browser microphone access
+requires HTTPS or localhost. Face recognition is supplied by optional Frigate;
+doorbell-ring history remains unavailable. The Facial Recognition page can show
+Frigate face snapshots as circular images and enroll each event under a known
+or new person name. Configure the Frigate URL, camera name, and AOSU camera in
+the integration options. Frigate must analyze the existing go2rtc stream,
+enable face recognition and retained snapshots, and publish MQTT updates to
+Home Assistant. Enrollment requires a Frigate admin account. This feature
+does not create another camera session. Frigate face recognition requires AVX
+and AVX2; a Pi 4 needs a separate compatible Frigate host. Doorbell-ring
+history remains unavailable. The optional face-alert blueprint can route
+Frigate MQTT results into HA notifications and the camera logbook.
 
 The installer requests only Home Assistant Supervisor API access so the user
 can choose the one Core restart needed after copying a previously absent

@@ -13,6 +13,11 @@ from .const import (
     CONF_AUDIO_CHANNELS,
     CONF_AUDIO_CODEC,
     CONF_AUDIO_SAMPLE_RATE,
+    CONF_FRIGATE_CAMERA_ID,
+    CONF_FRIGATE_DEVICE_ID,
+    CONF_FRIGATE_PASSWORD,
+    CONF_FRIGATE_URL,
+    CONF_FRIGATE_USERNAME,
     CONF_KEEP_CONNECTED,
     CONF_MOTION_SENSITIVITY,
     DEFAULT_AUDIO_CHANNELS,
@@ -43,6 +48,31 @@ class TuyaIpcP2pOptionsFlow(OptionsFlow):
             return self.async_create_entry(title="", data=dict(user_input))
 
         options = self.config_entry.options
+        cameras = self.config_entry.data.get("cameras", [])
+        camera_options = [
+            selector.SelectOptionDict(
+                label=str(camera.get("name", camera.get("device_id", "Camera"))),
+                value=str(camera.get("device_id", "")),
+            )
+            for camera in cameras
+            if isinstance(camera, dict) and camera.get("device_id")
+        ]
+        camera_schema: dict[vol.Marker, object] = {}
+        if camera_options:
+            camera_schema[
+                vol.Optional(
+                    CONF_FRIGATE_DEVICE_ID,
+                    default=options.get(CONF_FRIGATE_DEVICE_ID, ""),
+                )
+            ] = selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[
+                        selector.SelectOptionDict(label="Disabled", value=""),
+                        *camera_options,
+                    ],
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                )
+            )
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
@@ -153,6 +183,27 @@ class TuyaIpcP2pOptionsFlow(OptionsFlow):
                             mode=selector.SelectSelectorMode.DROPDOWN,
                         ),
                     ),
+                    vol.Optional(
+                        CONF_FRIGATE_URL,
+                        default=options.get(CONF_FRIGATE_URL, ""),
+                    ): selector.TextSelector(),
+                    vol.Optional(
+                        CONF_FRIGATE_CAMERA_ID,
+                        default=options.get(CONF_FRIGATE_CAMERA_ID, ""),
+                    ): selector.TextSelector(),
+                    vol.Optional(
+                        CONF_FRIGATE_USERNAME,
+                        default=options.get(CONF_FRIGATE_USERNAME, ""),
+                    ): selector.TextSelector(),
+                    vol.Optional(
+                        CONF_FRIGATE_PASSWORD,
+                        default=options.get(CONF_FRIGATE_PASSWORD, ""),
+                    ): selector.TextSelector(
+                        selector.TextSelectorConfig(
+                            type=selector.TextSelectorType.PASSWORD
+                        )
+                    ),
+                    **camera_schema,
                 },
             ),
         )

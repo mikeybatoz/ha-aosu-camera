@@ -17,7 +17,7 @@ _DATA_KEY = f"{DOMAIN}_aosu_panel"
 _PANEL_PATH = "aosu-camera"
 _PANEL_TITLE = "AOSU Camera"
 _PANEL_ICON = "mdi:doorbell-video"
-_PANEL_ELEMENT = "tuya-ipc-p2p-aosu-panel"
+_PANEL_ELEMENT = "tuya-ipc-p2p-aosu-panel-v211"
 _STATIC_URL = "/tuya_ipc_p2p"
 
 
@@ -45,7 +45,7 @@ async def async_register(hass: HomeAssistant, entry_id: str) -> None:
             hass,
             frontend_url_path=_PANEL_PATH,
             webcomponent_name=_PANEL_ELEMENT,
-            module_url=f"{_STATIC_URL}/aosu-panel.js?v=2.0.1",
+            module_url=f"{_STATIC_URL}/aosu-panel.js?v=2.1.0-face-gallery-click",
             sidebar_title=_PANEL_TITLE,
             sidebar_icon=_PANEL_ICON,
             require_admin=False,

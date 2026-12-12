@@ -14,3 +14,8 @@ class TuyaIpcP2pOptionsData(TypedDict, total=False):
     audio_codec: NotRequired[str]
     audio_sample_rate: NotRequired[int | str]
     audio_channels: NotRequired[int | str]
+    frigate_url: NotRequired[str]
+    frigate_username: NotRequired[str]
+    frigate_password: NotRequired[str]
+    frigate_camera_id: NotRequired[str]
+    frigate_aosu_device_id: NotRequired[str]

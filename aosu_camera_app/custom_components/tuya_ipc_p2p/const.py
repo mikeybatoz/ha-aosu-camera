@@ -16,6 +16,11 @@ CONF_MOTION_SENSITIVITY = "motion_sensitivity"
 CONF_AUDIO_CODEC = "audio_codec"
 CONF_AUDIO_SAMPLE_RATE = "audio_sample_rate"
 CONF_AUDIO_CHANNELS = "audio_channels"
+CONF_FRIGATE_URL = "frigate_url"
+CONF_FRIGATE_USERNAME = "frigate_username"
+CONF_FRIGATE_PASSWORD = "frigate_password"
+CONF_FRIGATE_CAMERA_ID = "frigate_camera_id"
+CONF_FRIGATE_DEVICE_ID = "frigate_aosu_device_id"
 
 DEFAULT_AUDIO_CODEC = "pcm_s16le"
 DEFAULT_AUDIO_SAMPLE_RATE = 16000

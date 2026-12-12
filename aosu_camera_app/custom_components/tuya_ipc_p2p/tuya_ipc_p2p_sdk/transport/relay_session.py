@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 # (device to client), and 0x010000f3 is the client's signaling tunnel.
 CONTROL_CONVERSATION = 0
 VIDEO_CONVERSATION = 1
+AUDIO_CONVERSATION = 2
 SIGNALING_CONVERSATION = 0x010000F3
 
 _TUNNEL_WINDOW = 64
@@ -66,6 +67,7 @@ class RelaySession:
         )
         self._close_handler: Callable[[Exception | None], None] | None = None
         self.control = self._conversation(CONTROL_CONVERSATION)
+        self.audio = self._conversation(AUDIO_CONVERSATION)
 
     async def async_connect(self) -> None:
         """Dial and authenticate the relay, then start routing its segments."""

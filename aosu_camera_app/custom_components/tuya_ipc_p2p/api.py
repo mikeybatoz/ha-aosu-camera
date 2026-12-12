@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING
 
 from .exceptions import (
@@ -24,9 +25,14 @@ from .tuya_ipc_p2p_sdk.aosu_auth import (
     AosuConfigurationError,
     AosuConnectionError,
     AosuCredentials,
+    AosuLogin,
     AosuLoginError,
+    async_aosu_login,
 )
 from .tuya_ipc_p2p_sdk.aosu_cloud import (
+    AosuApiAuthenticationError,
+    AosuCloudClient,
+    AosuMotionEvent,
     AosuPlaybackInfo,
     async_aosu_playback_info,
 )
@@ -67,6 +73,8 @@ class TuyaIpcP2pApiClient:
         self._aosu_region = region
         self._aosu_session = session
         self._aosu_identity = aosu_identity
+        self._aosu_login: AosuLogin | None = None
+        self._aosu_login_lock = asyncio.Lock()
         self._client = TuyaIpcP2pClient(
             email=email,
             password=password,
@@ -101,6 +109,45 @@ class TuyaIpcP2pApiClient:
             )
         )
         return playback
+
+    async def async_get_aosu_motion_events(
+        self,
+        serial_number: str,
+        start_time_ms: int,
+        end_time_ms: int,
+    ) -> list[AosuMotionEvent]:
+        """Poll AOSU's cloud event index without starting a P2P stream."""
+        account = await self._async_aosu_account()
+        cloud = AosuCloudClient(
+            self._aosu_region,
+            self._aosu_session,
+            identity=self._aosu_identity,
+        )
+        try:
+            return await cloud.async_get_motion_events(
+                account, serial_number, start_time_ms, end_time_ms
+            )
+        except AosuApiAuthenticationError:
+            # AOSU sessions expire independently from the Tuya gateway login.
+            account = await self._async_aosu_account(force=True)
+            return await cloud.async_get_motion_events(
+                account, serial_number, start_time_ms, end_time_ms
+            )
+
+    async def _async_aosu_account(self, *, force: bool = False) -> AosuLogin:
+        """Return a cached in-memory AOSU session, refreshing it on rejection."""
+        async with self._aosu_login_lock:
+            if self._aosu_login is not None and not force:
+                return self._aosu_login
+            self._aosu_login = await async_aosu_login(
+                self._aosu_email,
+                self._aosu_password,
+                self._aosu_country_code,
+                self._aosu_region,
+                self._aosu_session,
+                identity=self._aosu_identity,
+            )
+            return self._aosu_login
 
     async def async_verify_credentials(self) -> None:
         """Prove the credentials work, by logging in for real."""

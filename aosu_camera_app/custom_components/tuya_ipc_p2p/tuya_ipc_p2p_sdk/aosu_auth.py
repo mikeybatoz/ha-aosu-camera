@@ -123,7 +123,7 @@ def _linux_network_header() -> str | None:
                 candidate = probe.getsockname()[0]
             ipaddress.IPv4Address(candidate)
             ipv4 = candidate
-        except OSError, ValueError:
+        except (OSError, ValueError):
             pass
     return _format_network_header(vpn=vpn, wifi=wifi, ipv4=ipv4, available=True)
 
@@ -320,7 +320,7 @@ def _request_metadata(
     )
     try:
         device_timezone = datetime.now(ZoneInfo(timezone_id))
-    except ZoneInfoNotFoundError, ValueError:
+    except (ZoneInfoNotFoundError, ValueError):
         device_timezone = local_timezone
     raw_offset = device_timezone.strftime("%z") or "+0000"
     # The Android interceptor formats SimpleDateFormat("Z") as ±HH:MM.

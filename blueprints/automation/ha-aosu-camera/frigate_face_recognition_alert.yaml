@@ -1,0 +1,75 @@
+blueprint:
+  name: AOSU — Frigate face recognition alert
+  description: >-
+    Turn Frigate face-recognition MQTT updates into Home Assistant notifications
+    and logbook entries. This uses the existing Frigate/go2rtc camera path and
+    does not open another camera session.
+  domain: automation
+  input:
+    frigate_camera_id:
+      name: Frigate camera ID
+      description: The camera ID configured in Frigate.
+      selector:
+        text:
+    camera_entity:
+      name: Home Assistant camera entity
+      description: The existing AOSU camera entity to link in the logbook.
+      selector:
+        entity:
+          filter:
+            - domain: camera
+    mqtt_topic:
+      name: Frigate face update topic
+      description: Change this if Frigate uses a non-default topic prefix.
+      default: frigate/tracked_object_update
+      selector:
+        text:
+    notification_prefix:
+      name: Notification ID prefix
+      default: aosu_face
+      selector:
+        text:
+
+variables:
+  frigate_camera_id: !input frigate_camera_id
+  camera_entity: !input camera_entity
+  notification_prefix: !input notification_prefix
+
+triggers:
+  - trigger: mqtt
+    topic: !input mqtt_topic
+
+conditions:
+  - condition: template
+    value_template: >-
+      {{ trigger.payload_json is defined
+         and trigger.payload_json.type == 'face'
+         and trigger.payload_json.camera == frigate_camera_id }}
+
+actions:
+  - variables:
+      person_name: "{{ trigger.payload_json.name | default('', true) }}"
+      score: "{{ trigger.payload_json.score | default(0, true) | float(0) }}"
+      event_id: "{{ trigger.payload_json.id | default(now().timestamp() | string, true) }}"
+      event_time: >-
+        {{ (trigger.payload_json.timestamp | default(now().timestamp(), true)
+            | float(0)) | timestamp_custom('%Y-%m-%d %H:%M:%S', true) }}
+      event_message: >-
+        {% if person_name %}
+          Frigate recognized {{ person_name }} ({{ (score * 100) | round(0) }}%).
+        {% else %}
+          Frigate detected an unknown face.
+        {% endif %}
+  - action: persistent_notification.create
+    data:
+      notification_id: "{{ notification_prefix }}_{{ event_id }}"
+      title: "AOSU doorbell · {{ event_time }}"
+      message: "{{ event_message }}"
+  - action: logbook.log
+    data:
+      name: AOSU face recognition
+      message: "{{ event_message }}"
+      entity_id: "{{ camera_entity }}"
+
+mode: queued
+max: 20

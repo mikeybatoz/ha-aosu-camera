@@ -1,5 +1,100 @@
 # Changelog
 
+## [2.1.0] - Unreleased
+
+### Features
+
+- Add AOSU event-index polling that can update motion while the battery camera's
+  P2P video session is idle, without waking the camera or downloading clips.
+- Add a per-camera Activity event entity so Home Assistant automations can react
+  to each newly indexed event, even when the Motion binary sensor is already on.
+- Keep live-frame motion detection as the fallback and expose which source is
+  currently available.
+- Persist a bounded AOSU event metadata history in Home Assistant storage and
+  expose it to the Activity entity so the existing panel timeline survives
+  browser and Home Assistant restarts.
+- Add an optional automation blueprint to enable Frigate for a short analysis
+  window after an AOSU Activity event, then release its viewer.
+- Add a Frigate-backed Facial Recognition page with circular event face crops,
+  a picker for known people, and enrollment of new names from the existing
+  go2rtc stream without opening another camera session.
+- Make the Facial Recognition card itself open its page, alongside the Details
+  button, and add a one-click Home Assistant App repository badge to the README.
+
+### Limitations
+
+- AOSU event indexing, account entitlement, and delivery latency have not yet
+  been verified on the target camera; this is best-effort cloud metadata, not a
+  real-time push guarantee.
+- The Frigate blueprint requires an existing MQTT connection and Frigate camera
+  configuration; it is not automatically installed or enabled.
+- Face gallery requires Frigate MQTT, face recognition, retained event
+  snapshots, and a Frigate camera mapped to the existing go2rtc stream. Face
+  recognition itself must run on a CPU with AVX and AVX2; the Raspberry Pi 4
+  cannot host Frigate's documented CPU model.
+
+## [2.0.6] - 2026-12-12
+
+### UI
+
+- Move Facial Recognition out of Device Settings and show it as a feature card
+  directly below the camera card on the Devices page, with a details view.
+- Label facial-recognition support as unavailable until the integration exposes
+  face events; the card does not infer identities from video.
+
+## [2.0.5] - 2026-12-12
+
+### Fixes
+
+- Give the refreshed frontend panel a versioned custom-element name so it does
+  not collide with the already-registered panel in an open browser document.
+
+## [2.0.4] - 2026-12-12
+
+### Fixes
+
+- Keep the current thumbnail visible until its replacement is loaded, and stop
+  rebuilding the camera tile for routine entity-state updates.
+- Use an immediate buffered frame swap so the preview does not fade/dim during
+  refresh.
+
+### Features
+
+- Add the app navigation drawer, navigation icons, add/manage-camera shortcut,
+  and a Facial Recognition settings menu entry.
+
+## [2.0.3] - 2026-12-12
+
+### Features
+
+- Add an app-style Devices home, Live View, Events, and nested camera-settings menus.
+- Base the menu categories on the inspected AOSU navigation while showing only
+  information and controls the Home Assistant bridge actually exposes.
+- Keep device tiles passive; opening Live View still uses the existing camera
+  entity and its on-demand session.
+
+### Limitations
+
+- Camera-side settings without an implemented command are identified as unavailable;
+  the panel does not display pretend switches or issue guessed commands.
+
+## [2.0.2] - 2026-12-12
+
+### Features
+
+- Add experimental press-and-hold microphone talkback through the existing P2P
+  camera session, with automatic cleanup when the browser stops sending audio.
+
+### Fixes
+
+- Fix Python exception syntax in the Home Assistant App installer and status
+  server so the App starts on Python 3.
+
+### Limitations
+
+- The talk uplink is based on the Tuya IPC talk sequence and APK call path but
+  still requires confirmation on a live AOSU V8P camera.
+
 ## [2.0.1] - 2026-12-12
 
 ### Fixes

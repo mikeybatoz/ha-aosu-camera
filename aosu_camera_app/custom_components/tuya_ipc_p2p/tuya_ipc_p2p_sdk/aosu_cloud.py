@@ -103,6 +103,16 @@ class AosuPlaybackInfo:
     server_time: int | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class AosuMotionEvent:
+    """AOSU event metadata needed for motion automations; media URLs are omitted."""
+
+    serial_number: str
+    event_id: str
+    event_time_ms: int
+    event_types: tuple[str, ...]
+
+
 async def async_aosu_playback_info(
     credentials: AosuCredentials,
     serial_number: str,
@@ -324,6 +334,82 @@ class AosuCloudClient:
             expires_at=_safe_int(_first_field(root, "expireTimeRtm")),
             server_time=_safe_int(_first_field(root, "serverTime")),
         )
+
+    async def async_get_motion_events(
+        self,
+        account: AosuLogin,
+        serial_number: str,
+        start_time_ms: int,
+        end_time_ms: int,
+        *,
+        count: int = 50,
+    ) -> list[AosuMotionEvent]:
+        """Read recent AOSU event metadata without opening a camera session.
+
+        The app's event-card API returns event IDs, timestamps and event-type
+        keys alongside optional cloud media URLs. Only the metadata needed to
+        raise a Home Assistant motion state is retained here.
+        """
+        if not serial_number or start_time_ms < 0 or end_time_ms <= start_time_ms:
+            raise AosuApiResponseError
+        payload = await self._post_json(
+            "/v1/event/getCardList",
+            account,
+            data=[
+                ("sn[]", serial_number),
+                ("eventTimeGt", str(start_time_ms)),
+                ("eventTimeLt", str(end_time_ms)),
+                ("count", str(max(1, min(count, 100)))),
+                ("order", "desc"),
+            ],
+        )
+        event_list: list[Any] | None = None
+        for item in _walk(payload):
+            if not isinstance(item, dict):
+                continue
+            candidate = item.get("list")
+            if isinstance(candidate, list):
+                event_list = candidate
+                break
+        if event_list is None:
+            # Some empty responses omit the list entirely. Accept an explicit
+            # empty count, but reject any other response shape.
+            if any(
+                isinstance(item, dict) and item.get("count") == 0
+                for item in _walk(payload)
+            ):
+                return []
+            raise AosuApiResponseError
+
+        events: list[AosuMotionEvent] = []
+        for item in event_list:
+            if not isinstance(item, dict):
+                continue
+            serial = _as_string(item.get("sn")) or serial_number
+            event_id = _as_string(item.get("eid"))
+            event_time_ms = _safe_int(_as_string(item.get("eventTime")))
+            raw_types = item.get("uniformType", ())
+            if isinstance(raw_types, str):
+                event_types = (raw_types.casefold(),) if raw_types else ()
+            elif isinstance(raw_types, list):
+                event_types = tuple(
+                    value.casefold()
+                    for value in raw_types
+                    if isinstance(value, str) and value
+                )
+            else:
+                event_types = ()
+            if event_time_ms is None or not event_id:
+                continue
+            events.append(
+                AosuMotionEvent(
+                    serial_number=serial,
+                    event_id=event_id,
+                    event_time_ms=event_time_ms,
+                    event_types=event_types,
+                )
+            )
+        return events
 
 
 def _safe_int(value: str) -> int | None:

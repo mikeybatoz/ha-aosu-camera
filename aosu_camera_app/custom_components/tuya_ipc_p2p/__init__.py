@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -13,25 +15,35 @@ from homeassistant.const import CONF_SCAN_INTERVAL, Platform
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_loaded_integration
 
+from .aosu_event_monitor import AosuCloudEventMonitor
 from .api import TuyaIpcP2pApiClient
 from .camera_health import TuyaIpcP2pCameraHealth
 from .const import (
     CONF_AUDIO_CHANNELS,
     CONF_AUDIO_CODEC,
     CONF_AUDIO_SAMPLE_RATE,
+    CONF_KEEP_CONNECTED,
     CONF_MOTION_SENSITIVITY,
     DEFAULT_AUDIO_CHANNELS,
     DEFAULT_AUDIO_CODEC,
     DEFAULT_AUDIO_SAMPLE_RATE,
+    DEFAULT_KEEP_CONNECTED,
     DEFAULT_SCAN_INTERVAL_SECONDS,
+    CONF_FRIGATE_CAMERA_ID,
+    CONF_FRIGATE_DEVICE_ID,
+    CONF_FRIGATE_PASSWORD,
+    CONF_FRIGATE_URL,
+    CONF_FRIGATE_USERNAME,
     DOMAIN,
     LOGGER,
 )
 from .coordinator import TuyaIpcP2pDataUpdateCoordinator
 from .data import TuyaIpcP2pData
 from .issues import async_clear_camera_issues
+from .frigate_faces import FrigateFaceManager, async_register_gallery_view
 from .options_flow import DEFAULT_MOTION_SENSITIVITY
 from .panel import async_register as async_register_aosu_panel
 from .panel import async_remove_entry as async_remove_aosu_panel_entry
@@ -41,11 +53,54 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant, ServiceCall
     from homeassistant.helpers.device_registry import DeviceEntry
 
-    from .data import TuyaIpcP2pConfigData, TuyaIpcP2pConfigEntry
+    from .data import (
+        TuyaIpcP2pCameraConfig,
+        TuyaIpcP2pConfigData,
+        TuyaIpcP2pConfigEntry,
+    )
+    from .tuya_ipc_p2p_sdk import CameraStream
 
-PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.CAMERA, Platform.SENSOR]
+PLATFORMS: list[Platform] = [
+    Platform.BINARY_SENSOR,
+    Platform.CAMERA,
+    Platform.EVENT,
+    Platform.SENSOR,
+]
 SERVICE_CAPTURE_AUDIO = "capture_audio_packets"
+SERVICE_START_AUDIO_TALK = "start_audio_talk"
+SERVICE_SEND_AUDIO_TALK_DATA = "send_audio_talk_data"
+SERVICE_STOP_AUDIO_TALK = "stop_audio_talk"
+_MAX_TALK_AUDIO_BYTES = 8192
 _ERROR_UNKNOWN_DEVICE = "Unknown device"
+
+
+def _aosu_serial_for_camera(
+    config: TuyaIpcP2pConfigData,
+    camera: TuyaIpcP2pCameraConfig,
+    configured_camera_count: int,
+) -> str | None:
+    """Resolve a camera serial only when the persisted identity makes it unambiguous."""
+    identity = config.get("client_identity")
+    if not isinstance(identity, dict):
+        return None
+    device_id = camera["device_id"]
+    raw_device_ids = identity.get("device_ids")
+    device_ids = (
+        {value for value in raw_device_ids if isinstance(value, str)}
+        if isinstance(raw_device_ids, list)
+        else set()
+    )
+    if device_id in device_ids:
+        return device_id
+    selected_device_id = identity.get("selected_device_id")
+    if (
+        configured_camera_count == 1
+        and isinstance(selected_device_id, str)
+        and selected_device_id in device_ids
+    ):
+        # The AOSU playback API uses selected_device_id as its camera serial.
+        return selected_device_id
+    return None
 
 
 async def async_setup_entry(
@@ -87,6 +142,30 @@ async def async_setup_entry(
         )
         for camera in config["cameras"]
     }
+    event_monitors: dict[str, AosuCloudEventMonitor] = {}
+    if config.get("login_with_uid"):
+        for camera in config["cameras"]:
+            serial_number = _aosu_serial_for_camera(
+                config, camera, len(config["cameras"])
+            )
+            if serial_number is None:
+                continue
+            monitor = AosuCloudEventMonitor(
+                client,
+                serial_number,
+                store=Store(
+                    hass,
+                    1,
+                    f"{DOMAIN}_{entry.entry_id}_events_{camera['device_id']}",
+                ),
+            )
+            event_monitors[camera["device_id"]] = monitor
+            monitor.async_start()
+    keep_connected = bool(
+        entry.options.get(CONF_KEEP_CONNECTED, DEFAULT_KEEP_CONNECTED)
+    )
+    for stream in streams.values():
+        stream.keep_connected = keep_connected
     audio_codec = str(entry.options.get(CONF_AUDIO_CODEC, DEFAULT_AUDIO_CODEC))
     audio_input = (
         None
@@ -107,12 +186,39 @@ async def async_setup_entry(
     stream_server = TuyaIpcP2pStreamServer(
         hass, streams, ffmpeg_binary, audio_input=audio_input
     )
+    frigate_face_managers: dict[str, FrigateFaceManager] = {}
+    frigate_device_id = str(entry.options.get(CONF_FRIGATE_DEVICE_ID, ""))
+    frigate_url = str(entry.options.get(CONF_FRIGATE_URL, "")).strip()
+    frigate_camera_id = str(entry.options.get(CONF_FRIGATE_CAMERA_ID, "")).strip()
+    if (
+        frigate_device_id in streams
+        and frigate_url
+        and frigate_camera_id
+    ):
+        face_manager = FrigateFaceManager(
+            hass,
+            async_get_clientsession(hass),
+            device_id=frigate_device_id,
+            camera_id=frigate_camera_id,
+            base_url=frigate_url,
+            username=str(entry.options.get(CONF_FRIGATE_USERNAME, "")),
+            password=str(entry.options.get(CONF_FRIGATE_PASSWORD, "")),
+            store=Store(
+                hass,
+                1,
+                f"{DOMAIN}_{entry.entry_id}_frigate_faces_{frigate_device_id}",
+            ),
+        )
+        await face_manager.async_start()
+        frigate_face_managers[frigate_device_id] = face_manager
     entry.runtime_data = TuyaIpcP2pData(
         client=client,
         coordinator=coordinator,
         integration=async_get_loaded_integration(hass, entry.domain),
         stream_server=stream_server,
         streams=streams,
+        event_monitors=event_monitors,
+        frigate_face_managers=frigate_face_managers,
     )
 
     async def async_capture_audio(call: ServiceCall) -> None:
@@ -135,6 +241,46 @@ async def async_setup_entry(
             ", ".join(str(path) for path in paths),
         )
 
+    def _get_camera_stream(device_id: str) -> CameraStream:
+        stream = streams.get(device_id)
+        if stream is None:
+            raise HomeAssistantError(_ERROR_UNKNOWN_DEVICE)
+        return stream
+
+    async def async_start_audio_talk(call: ServiceCall) -> None:
+        """Start microphone uplink on the existing camera connection."""
+        stream = _get_camera_stream(call.data["device_id"])
+        try:
+            await stream.async_start_audio_talk()
+        except Exception as exception:
+            raise HomeAssistantError(str(exception)) from exception
+
+    async def async_send_audio_talk_data(call: ServiceCall) -> None:
+        """Forward one bounded base64 PCM chunk to the active P2P session."""
+        stream = _get_camera_stream(call.data["device_id"])
+        try:
+            pcm = base64.b64decode(call.data["pcm"], validate=True)
+        except (binascii.Error, ValueError) as exception:
+            raise HomeAssistantError(
+                "Talk audio must be valid base64 PCM"
+            ) from exception
+        if not pcm or len(pcm) > _MAX_TALK_AUDIO_BYTES or len(pcm) % 2:
+            raise HomeAssistantError("Talk audio must be 1–8192 even bytes of PCM16")
+        try:
+            await stream.async_send_audio_talk_data(pcm)
+        except Exception as exception:
+            raise HomeAssistantError(str(exception)) from exception
+
+    async def async_stop_audio_talk(call: ServiceCall) -> None:
+        """Stop talkback and release an otherwise-unused battery camera session."""
+        stream = _get_camera_stream(call.data["device_id"])
+        await stream.async_stop_audio_talk()
+        if (
+            not entry.options.get(CONF_KEEP_CONNECTED, DEFAULT_KEEP_CONNECTED)
+            and stream.viewer_count == 0
+        ):
+            await stream.async_stop()
+
     hass.services.async_register(
         DOMAIN,
         SERVICE_CAPTURE_AUDIO,
@@ -151,6 +297,34 @@ async def async_setup_entry(
     entry.async_on_unload(
         lambda: hass.services.async_remove(DOMAIN, SERVICE_CAPTURE_AUDIO)
     )
+    for service, handler, schema in (
+        (
+            SERVICE_START_AUDIO_TALK,
+            async_start_audio_talk,
+            vol.Schema({vol.Required("device_id"): cv.string}),
+        ),
+        (
+            SERVICE_SEND_AUDIO_TALK_DATA,
+            async_send_audio_talk_data,
+            vol.Schema(
+                {
+                    vol.Required("device_id"): cv.string,
+                    vol.Required("pcm"): vol.All(
+                        cv.string, vol.Length(min=4, max=16_384)
+                    ),
+                }
+            ),
+        ),
+        (
+            SERVICE_STOP_AUDIO_TALK,
+            async_stop_audio_talk,
+            vol.Schema({vol.Required("device_id"): cv.string}),
+        ),
+    ):
+        hass.services.async_register(DOMAIN, service, handler, schema=schema)
+        entry.async_on_unload(
+            lambda service=service: hass.services.async_remove(DOMAIN, service)
+        )
 
     await coordinator.async_config_entry_first_refresh()
 
@@ -161,6 +335,10 @@ async def async_setup_entry(
         await async_register_aosu_panel(hass, entry.entry_id)
     except Exception:  # noqa: BLE001
         LOGGER.exception("Could not register the AOSU Camera sidebar panel")
+    try:
+        async_register_gallery_view(hass)
+    except Exception:  # noqa: BLE001
+        LOGGER.exception("Could not register the Frigate face gallery API")
 
     # A camera that has stopped answering offers comes back only when someone
     # power cycles it, so it is worth saying so where the user looks.
@@ -190,6 +368,18 @@ async def async_unload_entry(
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     async_clear_camera_issues(hass, entry, entry.runtime_data.streams)
     await entry.runtime_data.stream_server.async_stop()
+    await asyncio.gather(
+        *(
+            monitor.async_close()
+            for monitor in entry.runtime_data.event_monitors.values()
+        )
+    )
+    await asyncio.gather(
+        *(
+            manager.async_close()
+            for manager in entry.runtime_data.frigate_face_managers.values()
+        )
+    )
     await asyncio.gather(
         *(stream.async_close() for stream in entry.runtime_data.streams.values())
     )

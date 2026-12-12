@@ -22,7 +22,7 @@ def _read_version(component: Path) -> tuple[int, ...] | None:
             (component / "manifest.json").read_text(encoding="utf-8")
         )
         return tuple(int(part) for part in manifest["version"].split("."))
-    except OSError, ValueError, KeyError, TypeError, AttributeError:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
 
 
@@ -69,7 +69,7 @@ def install() -> None:
     try:
         shutil.rmtree(TARGET)
         shutil.copytree(SOURCE, TARGET)
-    except OSError, shutil.Error:
+    except (OSError, shutil.Error):
         if TARGET.exists():
             shutil.rmtree(TARGET)
         shutil.copytree(backup, TARGET)

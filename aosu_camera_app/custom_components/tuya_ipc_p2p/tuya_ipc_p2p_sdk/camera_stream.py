@@ -49,6 +49,8 @@ DEFAULT_STALL_TIMEOUT_SECONDS = 60.0
 _STALL_CHECK_INTERVAL_SECONDS = 5.0
 _SUBSCRIBER_QUEUE_SIZE = 2
 _AUDIO_SUBSCRIBER_QUEUE_SIZE = 128
+_TALK_SESSION_START_TIMEOUT_SECONDS = 90.0
+_TALK_IDLE_TIMEOUT_SECONDS = 5.0
 
 
 class CameraStream:
@@ -111,6 +113,12 @@ class CameraStream:
         self._last_frame: bytes | None = None
         self._last_frame_at = 0.0
         self._session: StreamSession | None = None
+        self._session_ready = asyncio.Event()
+        self._talk_viewer_release: Callable[[], None] | None = None
+        self._talk_watchdog_task: asyncio.Task[None] | None = None
+        self._last_talk_audio_at = 0.0
+        self._talk_started_stream = False
+        self.keep_connected = False
         self._decoder: HevcJpegDecoder | None = None
         self._supervisor_task: asyncio.Task[None] | None = None
         self._stall_task: asyncio.Task[None] | None = None
@@ -377,6 +385,7 @@ class CameraStream:
 
     async def async_stop(self) -> None:
         """Stop supervising and release the camera."""
+        await self.async_stop_audio_talk()
         capture = self._audio_capture
         if capture is not None:
             capture.close()
@@ -390,6 +399,7 @@ class CameraStream:
         if self._supervisor_task is None:
             return
         self._stop_requested.set()
+        self._session_ready.set()
         for task in (self._supervisor_task, self._stall_task):
             if task is not None:
                 task.cancel()
@@ -401,6 +411,7 @@ class CameraStream:
         self._stall_task = None
         session = self._session
         self._session = None
+        self._session_ready.clear()
         if session is not None:
             await session.async_close()
         decoder = self._decoder
@@ -412,6 +423,123 @@ class CameraStream:
         self._stage = "stopped"
         self._motion.reset()
         self._notify_state()
+
+    @property
+    def audio_talk_active(self) -> bool:
+        """Whether microphone talkback is active on the current P2P session."""
+        return bool(self._session and self._session.audio_talk_active)
+
+    async def async_start_audio_talk(self) -> None:
+        """Start talkback on the stream's existing session, starting it if needed."""
+        if self._talk_viewer_release is not None:
+            raise RuntimeError("Talkback is already active for this camera")
+        release_viewer = self.register_viewer()
+        self._talk_viewer_release = release_viewer
+        was_running = self.running
+        self._talk_started_stream = not was_running
+        try:
+            await self.async_start()
+            session = await self._async_wait_for_active_session()
+            await session.async_start_audio_talk()
+            self._last_talk_audio_at = time.monotonic()
+            self._arm_talk_watchdog()
+            self._notify_state()
+        except asyncio.CancelledError:
+            self._talk_viewer_release = None
+            self._talk_started_stream = False
+            release_viewer()
+            if not was_running and self.running:
+                await self.async_stop()
+            raise
+        except Exception:
+            self._talk_viewer_release = None
+            self._talk_started_stream = False
+            release_viewer()
+            if not was_running and self.running:
+                await self.async_stop()
+            raise
+
+    async def async_send_audio_talk_data(self, pcm: bytes) -> None:
+        """Forward PCM to the current session and refresh its talk timeout."""
+        session = self._session
+        if self._talk_viewer_release is None or session is None:
+            raise RuntimeError("Talkback is not active")
+        await session.async_send_audio_talk_data(pcm)
+        self._last_talk_audio_at = time.monotonic()
+        self._arm_talk_watchdog()
+
+    async def async_stop_audio_talk(self) -> None:
+        """Stop talkback, release its viewer hold, and leave video viewers alone."""
+        watchdog = self._talk_watchdog_task
+        self._talk_watchdog_task = None
+        if watchdog is not None and watchdog is not asyncio.current_task():
+            watchdog.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await watchdog
+        session = self._session
+        if session is not None:
+            with contextlib.suppress(Exception):
+                await session.async_stop_audio_talk()
+        release_viewer = self._talk_viewer_release
+        self._talk_viewer_release = None
+        self._talk_started_stream = False
+        if release_viewer is not None:
+            release_viewer()
+            self._notify_state()
+
+    async def _async_wait_for_active_session(self) -> StreamSession:
+        """Wait for the supervised connection to finish opening its video channel."""
+        try:
+            async with asyncio.timeout(_TALK_SESSION_START_TIMEOUT_SECONDS):
+                while True:
+                    session = self._session
+                    if session is not None and session.stage == "receiving_video":
+                        return session
+                    if self._supervisor_task is None or self._stop_requested.is_set():
+                        raise RuntimeError("The camera stream stopped before talkback")
+                    self._session_ready.clear()
+                    # Recheck after clearing so a just-finished connection cannot
+                    # leave this waiter asleep through the next session attempt.
+                    session = self._session
+                    if session is not None and session.stage == "receiving_video":
+                        return session
+                    await self._session_ready.wait()
+        except TimeoutError as exception:
+            raise RuntimeError(
+                "Timed out waiting for the camera's live session before talkback"
+            ) from exception
+
+    def _arm_talk_watchdog(self) -> None:
+        """Release talkback if its browser disappears without sending stop."""
+        task = self._talk_watchdog_task
+        if task is not None:
+            task.cancel()
+        self._talk_watchdog_task = asyncio.create_task(self._async_talk_watchdog())
+
+    async def _async_talk_watchdog(self) -> None:
+        """Stop the microphone uplink after five seconds without audio bytes."""
+        try:
+            await asyncio.sleep(_TALK_IDLE_TIMEOUT_SECONDS)
+            if (
+                self._talk_viewer_release is not None
+                and time.monotonic() - self._last_talk_audio_at
+                >= _TALK_IDLE_TIMEOUT_SECONDS
+            ):
+                LOGGER.info("Stopping idle microphone uplink for %s", self._device_id)
+                started_by_talk = self._talk_started_stream
+                await self.async_stop_audio_talk()
+                if (
+                    started_by_talk
+                    and not self.keep_connected
+                    and self.viewer_count == 0
+                    and self.running
+                ):
+                    await self.async_stop()
+        except asyncio.CancelledError:
+            raise
+        finally:
+            if self._talk_watchdog_task is asyncio.current_task():
+                self._talk_watchdog_task = None
 
     def arm_audio_capture(
         self, output_dir: Path, duration_seconds: int = 15
@@ -631,6 +759,7 @@ class CameraStream:
         self._session = session
         try:
             await session.async_start()
+            self._session_ready.set()
             self._notify_state()
             reason = await session.async_wait_closed()
             LOGGER.debug(
@@ -641,6 +770,12 @@ class CameraStream:
             )
             return session.frame_count > 0
         finally:
+            if session.audio_talk_active:
+                with contextlib.suppress(Exception):
+                    await session.async_stop_audio_talk()
+            self._session_ready.clear()
+            # Wake a talk-start waiter after either a failed or ended attempt.
+            self._session_ready.set()
             self._session = None
             self._stage = "session_ended"
             self._last_frame_at = 0.0

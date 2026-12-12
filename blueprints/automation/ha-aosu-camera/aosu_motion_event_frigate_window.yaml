@@ -1,0 +1,90 @@
+blueprint:
+  name: AOSU motion event — Frigate analysis window
+  description: >-
+    Turn one Frigate camera on when this integration reports a new AOSU activity
+    event, leave it on for a short analysis window, then turn the whole Frigate
+    camera off again. Repeated events extend the window. The automation also
+    turns the camera off after Home Assistant starts, so an interrupted run
+    does not leave the battery camera subscribed indefinitely. This requires
+    the existing go2rtc restream and Frigate MQTT integration.
+  domain: automation
+  input:
+    activity_event:
+      name: AOSU Activity event
+      description: Select the Activity event entity for this doorbell.
+      selector:
+        entity:
+          filter:
+            - domain: event
+    frigate_camera_id:
+      name: Frigate camera ID
+      description: >-
+        Frigate's configured camera ID, not its Home Assistant entity ID.
+      selector:
+        text:
+    topic_prefix:
+      name: Frigate MQTT topic prefix
+      default: frigate
+      selector:
+        text:
+    analysis_window:
+      name: Analysis window
+      description: >-
+        Keep Frigate connected this long after the latest AOSU event. This is
+        also the maximum time the camera remains awake for this analysis.
+      default: 30
+      selector:
+        number:
+          min: 10
+          max: 120
+          step: 5
+          unit_of_measurement: seconds
+          mode: slider
+
+variables:
+  frigate_camera_id: !input frigate_camera_id
+  topic_prefix: !input topic_prefix
+
+triggers:
+  - trigger: state
+    entity_id: !input activity_event
+    id: activity
+  - trigger: homeassistant
+    event: start
+    id: startup
+
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: activity
+        sequence:
+          - action: mqtt.publish
+            data:
+              topic: "{{ topic_prefix }}/{{ frigate_camera_id }}/enabled/set"
+              payload: "ON"
+              qos: 0
+              retain: false
+          - delay:
+              seconds: !input analysis_window
+          - action: mqtt.publish
+            data:
+              topic: "{{ topic_prefix }}/{{ frigate_camera_id }}/enabled/set"
+              payload: "OFF"
+              qos: 0
+              retain: false
+      - conditions:
+          - condition: trigger
+            id: startup
+        sequence:
+          - delay:
+              seconds: 15
+          - action: mqtt.publish
+            data:
+              topic: "{{ topic_prefix }}/{{ frigate_camera_id }}/enabled/set"
+              payload: "OFF"
+              qos: 0
+              retain: false
+
+mode: restart
+max_exceeded: silent

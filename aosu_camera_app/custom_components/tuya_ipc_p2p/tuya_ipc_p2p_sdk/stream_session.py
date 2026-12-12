@@ -12,10 +12,13 @@ from .const import CLOSE_REASON_BUSY, LOGGER
 from .control import (
     audio_metadata_from_control_payload,
     auth_credential,
+    build_audio_talk_start,
+    build_audio_talk_stop,
     is_control,
     parse_control,
     start_sequence,
 )
+from .audio import AUDIO_TALK_CHUNK_BYTES, build_audio_talk_record
 from .crypto import decrypt_record, encrypt_record, random_alphanumeric
 from .exceptions import (
     TuyaIpcP2pDeviceBusyError,
@@ -97,6 +100,10 @@ class StreamSession:
         self._answer: asyncio.Future[SdpAnswer] = loop.create_future()
         self._ended: asyncio.Future[str] = loop.create_future()
         self._answer_key = b""
+        self._send_key = b""
+        self._audio_talk_active = False
+        self._audio_talk_buffer = bytearray()
+        self._audio_talk_timestamp_ms: int | None = None
         self._media_records = 0
         self._media_decrypt_failures = 0
         self._audio_records = 0
@@ -118,6 +125,11 @@ class StreamSession:
     def stage(self) -> str:
         """Return the current protocol step without exposing session material."""
         return self._stage
+
+    @property
+    def audio_talk_active(self) -> bool:
+        """Whether the SDK-style microphone uplink is active in this session."""
+        return self._audio_talk_active
 
     @property
     def media_record_count(self) -> int:
@@ -251,6 +263,7 @@ class StreamSession:
                     wake_task.cancel()
                 await asyncio.gather(wake_task, return_exceptions=True)
         self._answer_key = answer.aes_key
+        self._send_key = offer.aes_key
         LOGGER.debug("The device answered (ufrag %s)", answer.ice_ufrag)
 
         self._stage = "connecting_relay"
@@ -470,6 +483,60 @@ class StreamSession:
         for packet in start_sequence(credential):
             relay.control.send(encrypt_record(send_key, packet))
 
+    async def async_start_audio_talk(self) -> None:
+        """Start talkback on this already-open camera session.
+
+        This mirrors the APK's ``startAudioTalk`` command and does not create a
+        second relay or camera session. Microphone frames follow on conversation
+        2 after the channel-0 start command.
+        """
+        if self._stage != "receiving_video":
+            raise TuyaIpcP2pSessionError(
+                "Failed to start talkback: the live camera session is not ready"
+            )
+        if self._audio_talk_active:
+            raise TuyaIpcP2pSessionError("Talkback is already active")
+        relay = self._require_relay()
+        relay.control.send(
+            encrypt_record(self._send_key, build_audio_talk_start(session_index=0))
+        )
+        self._audio_talk_buffer.clear()
+        self._audio_talk_timestamp_ms = int(time.monotonic() * 1000) & 0xFFFFFFFF
+        self._audio_talk_active = True
+        LOGGER.debug("Started microphone uplink on the existing P2P session")
+
+    async def async_send_audio_talk_data(self, pcm: bytes) -> None:
+        """Send PCM16 microphone bytes over the active session's audio channel."""
+        if not self._audio_talk_active:
+            raise TuyaIpcP2pSessionError("Talkback is not active")
+        if not pcm or len(pcm) > 8192 or len(pcm) % 2:
+            raise ValueError("Talkback input must be 1–8192 even PCM bytes")
+        relay = self._require_relay()
+        self._audio_talk_buffer.extend(pcm)
+        while len(self._audio_talk_buffer) >= AUDIO_TALK_CHUNK_BYTES:
+            chunk = bytes(self._audio_talk_buffer[:AUDIO_TALK_CHUNK_BYTES])
+            del self._audio_talk_buffer[:AUDIO_TALK_CHUNK_BYTES]
+            timestamp_ms = self._audio_talk_timestamp_ms
+            if timestamp_ms is None:
+                timestamp_ms = int(time.monotonic() * 1000) & 0xFFFFFFFF
+            record = build_audio_talk_record(chunk, timestamp_ms=timestamp_ms)
+            self._audio_talk_timestamp_ms = (timestamp_ms + 10) & 0xFFFFFFFF
+            relay.audio.send(encrypt_record(self._send_key, record))
+
+    async def async_stop_audio_talk(self) -> None:
+        """Stop microphone uplink while leaving the video session untouched."""
+        if not self._audio_talk_active:
+            return
+        self._audio_talk_active = False
+        self._audio_talk_buffer.clear()
+        self._audio_talk_timestamp_ms = None
+        relay = self._relay
+        if relay is not None:
+            relay.control.send(
+                encrypt_record(self._send_key, build_audio_talk_stop(session_index=0))
+            )
+        LOGGER.debug("Stopped microphone uplink on the existing P2P session")
+
     def _on_control_record(self, record: bytes, receive_key: bytes) -> None:
         """Drain the device's control replies so the conversation keeps acknowledging."""
         try:
@@ -612,6 +679,8 @@ class StreamSession:
         """
         if self._closing:
             return
+        with contextlib.suppress(Exception):
+            await self.async_stop_audio_talk()
         self._closing = True
         self._stage = "closed"
         self._finish("closed")

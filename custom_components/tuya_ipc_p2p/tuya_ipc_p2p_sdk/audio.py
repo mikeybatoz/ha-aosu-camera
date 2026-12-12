@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import json
 import re
+import struct
 import time
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -19,6 +20,12 @@ AV_STREAM_EXTENSION_SIZE = 8
 AV_STREAM_DESCRIPTOR_SIZE = 52
 AV_CHUNK_HEADER_SIZE = 12
 MAX_AUDIO_RECORD_SIZE = 1 << 20
+AUDIO_TALK_MAGIC = 0x12345678
+AUDIO_TALK_PCM_TYPE = 0x81
+AUDIO_TALK_SAMPLE_RATE = 16000
+AUDIO_TALK_BIT_WIDTH = 16
+AUDIO_TALK_CHANNELS = 1
+AUDIO_TALK_CHUNK_BYTES = 320
 AAC_SAMPLE_RATE_INDEX = {
     96000: 0,
     88200: 1,
@@ -53,6 +60,48 @@ class AudioRtpPacket:
     marker: bool
     payload: bytes
     record_prefix: bytes = b""
+
+
+def build_audio_talk_record(
+    pcm: bytes,
+    *,
+    request_reference: int = 0,
+    sample_rate: int = AUDIO_TALK_SAMPLE_RATE,
+    bit_width: int = AUDIO_TALK_BIT_WIDTH,
+    channels: int = AUDIO_TALK_CHANNELS,
+    audio_type: int = AUDIO_TALK_PCM_TYPE,
+    timestamp_ms: int | None = None,
+) -> bytes:
+    """Build the 32-byte native ThingCameraSDK microphone-data header + PCM.
+
+    ``SendAudioData`` in the APK writes eight little-endian uint32 fields:
+    magic, talk request reference, codec/type, sample rate, bit width, channel
+    count, timestamp, and sample-byte count. The V8P app reports PCM type 0x81,
+    16 kHz, mono, 16-bit samples. The SDK sends data in 320-byte chunks.
+    """
+    if not pcm or len(pcm) > AUDIO_TALK_CHUNK_BYTES or len(pcm) % 2:
+        raise ValueError("Talk audio must be 1–320 even PCM bytes")
+    if sample_rate != AUDIO_TALK_SAMPLE_RATE or channels != AUDIO_TALK_CHANNELS:
+        raise ValueError("AOSU V8P talk audio currently requires 16 kHz mono PCM")
+    if bit_width != AUDIO_TALK_BIT_WIDTH or audio_type != AUDIO_TALK_PCM_TYPE:
+        raise ValueError("AOSU V8P talk audio currently requires PCM16")
+    timestamp = (
+        int(time.monotonic() * 1000) & 0xFFFFFFFF
+        if timestamp_ms is None
+        else timestamp_ms & 0xFFFFFFFF
+    )
+    header = struct.pack(
+        "<8I",
+        AUDIO_TALK_MAGIC,
+        request_reference & 0xFFFFFFFF,
+        audio_type,
+        sample_rate,
+        bit_width,
+        channels,
+        timestamp,
+        len(pcm),
+    )
+    return header + pcm
 
 
 class AudioFrameCapture:

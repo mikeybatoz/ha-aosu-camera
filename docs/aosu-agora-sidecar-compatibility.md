@@ -31,6 +31,17 @@ from the APK is used here.
 
 ## Existing Tuya IPC path versus AOSU Agora path
 
+Static review of the supplied AOSU v5.11.41 APK also found an AOSU GZ card
+backend: `GzCameraManager` constructs `AgoraLiveCamera` as its
+`ILiveCamera` implementation, and `GzCardPlaybackEngine` routes GZ card
+playback/download through `GzCardPlayCenter`. The APK separately contains a
+generic Tuya `TyCardPlayCenter` path. This means the sanitized 2026-12-09 Tuya
+callback capture proves that a Tuya path was active in that observed session;
+it does not prove that the GZ recording-history screen uses that same path.
+Use the playback probe to identify the selected backend at runtime before
+choosing a recorder implementation. The static GZ route alone does not prove
+that Agora was active in the previously observed live session.
+
 The existing Tuya/Smart Life integration is the strongest reuse candidate for
 a headless stream: its Python client performs its own gateway login, obtains a
 per-session IPC configuration, signals the camera, and receives direct Tuya

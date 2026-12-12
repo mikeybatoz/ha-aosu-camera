@@ -84,15 +84,25 @@
           "scan_interval": "Scan interval",
           "audio_codec": "Conversation-2 audio format",
           "audio_sample_rate": "Audio sample rate",
-          "audio_channels": "Audio channels"
+          "audio_channels": "Audio channels",
+          "frigate_aosu_device_id": "AOSU camera for face recognition",
+          "frigate_url": "Frigate URL",
+          "frigate_camera_id": "Frigate camera name",
+          "frigate_username": "Frigate username (optional)",
+          "frigate_password": "Frigate password (optional)"
         },
         "data_description": {
           "keep_connected": "Keep the camera session open continuously. When off (default), dashboard thumbnails use the cached frame and do not wake the battery camera. Opening live view starts the session; it is released one minute after the last live viewer leaves.",
           "motion_sensitivity": "How much a frame has to differ from the one before it to count as motion, as a multiple of the difference this camera shows when nothing is happening. Lower catches more and reports more false alarms.",
           "scan_interval": "How often the account is polled for camera names, availability and rotated local keys. It does not affect the video, which is pushed.",
-          "audio_codec": "Receive audio from conversation 2 and mux it into the same live video stream. PCM 16 kHz mono is the initial profile, matching the AOSU decoded callback metadata. The live RTP payload uses dynamic type 99, so its wire codec is not independently identified yet. This does not enable talkback.",
-          "audio_sample_rate": "Sample rate FFmpeg assumes for the selected receive format. AOSU's decoded callback reports 16 kHz mono PCM; dynamic RTP type 99 does not encode a standard codec mapping.",
-          "audio_channels": "Channel count FFmpeg assumes for the selected raw format. AOSU's decoded callback reports mono output; the live conversation-2 wire mapping remains unconfirmed."
+          "audio_codec": "Receive conversation-2 audio in the existing P2P session and mux it into live video. The tested V8P is audible with PCM 16 kHz mono. Captured 320-byte packets near 100 packets/s support that profile; dynamic RTP type 99 is not a standardized codec mapping.",
+          "audio_sample_rate": "Sample rate FFmpeg assumes for the selected receive format. The tested V8P callback reports 16 kHz mono PCM; its dynamic RTP payload mapping remains inferred.",
+          "audio_channels": "Channel count FFmpeg assumes for the selected raw format. The tested V8P callback reports mono output; other models may differ.",
+          "frigate_aosu_device_id": "Choose the AOSU camera to pair with Frigate. This uses the configured camera stream; it does not open a second P2P session.",
+          "frigate_url": "Base address of your Frigate server, for example http://frigate.local:5000. Frigate must receive this camera through the existing go2rtc stream.",
+          "frigate_camera_id": "The camera key used in Frigate's configuration and MQTT messages. Enable Frigate face recognition and snapshots for this camera. Home Assistant MQTT must connect to Frigate's broker.",
+          "frigate_username": "Only needed when Frigate requires login. Face enrollment requires a Frigate admin account.",
+          "frigate_password": "Only needed when Frigate requires login. Stored in this Home Assistant config entry's options."
         }
       }
     }
@@ -112,6 +122,11 @@
     "binary_sensor": {
       "motion": {
         "name": "Motion"
+      }
+    },
+    "event": {
+      "activity": {
+        "name": "Activity"
       }
     },
     "sensor": {

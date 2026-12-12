@@ -5,7 +5,7 @@
 [![GitHub release](https://img.shields.io/github/v/release/mikeybatoz/ha-aosu-camera)](https://github.com/mikeybatoz/ha-aosu-camera/releases/latest)
 [![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-db61a2?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/roquerodrigo)
 
-[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=mikeybatoz&repository=ha-aosu-camera&category=integration)
+[![Open your Home Assistant instance and show the add app repository dialog with a specific repository URL pre-filled.](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fmikeybatoz%2Fha-aosu-camera)
 <!-- ha-marketplace:exclude-end -->
 
 Watch your Tuya and Smart Life cameras in Home Assistant, including the ones
@@ -31,10 +31,23 @@ Tuya can change at any time.
 - See live video and snapshots from every camera on your Tuya account, added
   automatically when you sign in.
 - Get a motion sensor for each camera, even though these cameras report no
-  motion of their own. Use it in automations, or to let HomeKit record.
+  motion of their own. In AOSU-linked mode, best-effort polling of the account's
+  event index can update motion while video is idle; use the motion sensor or
+  per-camera Activity event entity in automations. Delivery depends on AOSU
+  account access and indexing latency.
+- Review Frigate face snapshots in the Facial Recognition page below the camera
+  card, then assign a known person or enroll a new name. Frigate analyzes the
+  existing go2rtc stream; it does not start a second camera session or unlock
+  AOSU's paid cloud features.
+- Keep battery cameras asleep between views: cached dashboard previews do not
+  wake the camera, and **Keep connected** remains an explicit option.
+- Use press-and-hold push-to-talk from the sidebar panel. It sends microphone
+  audio through the existing P2P session, without opening a second connection;
+  the current V8P uplink profile still needs confirmation on a live camera.
 - Receive conversation-2 packets on the same P2P session, with configurable
-  audio interpretations and a per-camera diagnostic sensor. The exact AOSU
-  wire codec remains unconfirmed, so audible output is not guaranteed.
+  audio interpretations and a per-camera diagnostic sensor. The owner has
+  confirmed audible audio through Home Assistant on the V8P; other models and
+  the proprietary wire-codec mapping remain unverified.
 - Add the cameras to HomeKit through the HomeKit Bridge, and play them in any
   dashboard card that uses Home Assistant's video stream.
 - Choose between instant video and sharing the camera with the Tuya app.
@@ -49,8 +62,9 @@ second camera client, or a separate video pipeline.
 
 ### Install on Home Assistant OS
 
-1. Open **Settings → Apps → App Store**, select the three-dot menu, and add
-   `https://github.com/mikeybatoz/ha-aosu-camera` as a repository.
+1. Select the **Add AOSU Camera Suite to Home Assistant** badge above. It opens
+   Home Assistant's add-app-repository dialog with this repository filled in.
+   Confirm the repository, then open **Settings → Apps → App Store**.
 2. Find **AOSU Camera Suite** and install it.
 3. Open the App and let it install or upgrade the custom integration. If it
    asks, restart Home Assistant Core once.
@@ -59,17 +73,26 @@ second camera client, or a separate video pipeline.
 5. Open **AOSU Camera** in the sidebar. Select a camera; its preview is passive
    until you tap it to open Home Assistant's native live player.
 
-Existing users can install the integration directly from HACS/Marketplace and
-use the sidebar panel without the App. The App is a setup/update helper, not an
-alternate camera integration.
+The App is the recommended install path for Home Assistant OS. It installs or
+updates the integration used by the camera panel; it does not create a second
+camera client or video stream. Existing HACS users can continue using their
+current integration. A manual integration install is also documented below.
 
 ### Current feature boundary
 
-The panel includes camera selection, recent frame-change activity, audio packet
-status, and links to Home Assistant settings. Conversation-2 packets arrive on
-the same camera session and can be interpreted through the integration's audio
-options. The exact RTP audio codec for this AOSU model remains unconfirmed.
-Push-to-talk, face identity, and doorbell ring history are not implemented.
+The panel includes a Devices home, camera-specific Live View, Events, and nested
+camera settings menus modeled on the AOSU navigation, with a hamburger drawer,
+menu icons, an add/manage shortcut, and a Facial Recognition entry. The menus
+display Home Assistant entities and clearly label settings the bridge cannot change.
+Camera tiles stay passive until tapped; playback still uses the existing camera
+entity. The panel also shows recent camera activity, audio packet status,
+and press-and-hold push-to-talk. Talkback captures browser
+microphone audio and sends it through the camera's existing P2P session; it does
+not open a second camera connection. The AOSU V8P talk profile is statically
+mapped to 16 kHz mono PCM16 from the app's reported audio parameters. The P2P
+uplink has not yet been confirmed against a live camera. Face snapshots and
+enrollment are available through the optional Frigate-backed page described
+below; doorbell ring history is not implemented.
 
 ## Requirements
 
@@ -82,17 +105,13 @@ Push-to-talk, face identity, and doorbell ring history are not implemented.
 <!-- ha-marketplace:exclude-start -->
 ## Installation
 
-### Home Assistant Marketplace (recommended)
+### HACS or manual integration install
 
-1. Select the **Open your Home Assistant instance** button above, or go to
-   **Settings → Marketplace**, select **Add from link** in the upper right
-   corner, enter `mikeybatoz/ha-aosu-camera` and select **Add**.
-2. Select **Install**.
-3. Restart Home Assistant.
-
-The Marketplace comes with Home Assistant 2026.11 and later. On older
-versions, add this repository to HACS as a custom repository of type
-**Integration** and install it from there.
+The repository also contains the Home Assistant App, so use the App repository
+button above for the complete Home Assistant OS setup. If you only want the
+integration on a HACS-supported setup, add this GitHub repository as a custom
+repository of type **Integration**, install **Tuya IPC P2P**, and restart Home
+Assistant. Otherwise, use the manual install below.
 
 ### Manual
 
@@ -197,7 +216,7 @@ Open the integration and select **Configure**. Changes apply right away.
 | Keep connected     | Off     | On or off                 | Off leaves battery cameras asleep until you open live view. Dashboard thumbnails use the cached frame and do not wake the camera. On keeps the session open continuously. |
 | Motion sensitivity | 6       | 1 to 60, in steps of 0.5  | How much a frame has to stand out from a quiet scene to count as motion. Lower catches more and gives more false alarms. |
 | Scan interval      | 300 s   | 60 s or more              | How often the account is checked for camera names, online state and new keys. It does not affect the video. |
-| Live audio format | PCM s16le | PCM s16le, G.711 μ-law, G.711 A-law, AAC, or video-only | Receive conversation-2 audio and mux it into the same live stream. PCM 16 kHz mono is the starting profile, matching decoded AOSU callback metadata; live RTP payload type 99 is dynamic, so its wire codec remains unconfirmed. |
+| Live audio format | PCM s16le | PCM s16le, G.711 μ-law, G.711 A-law, AAC, or video-only | Receive conversation-2 audio and mux it into the same live stream. PCM 16 kHz mono is the starting profile. Captures show 320-byte RTP payloads near 100 packets/s, consistent with 10 ms PCM16 blocks; payload type 99 is dynamic, so the wire codec remains an evidence-based inference. |
 | Audio sample rate  | 16000 Hz | AAC rates from 7350 to 96000 Hz | Input rate FFmpeg assumes. The app's decoded callback reports 16 kHz mono PCM. |
 | Audio channels     | 1       | 1 or 2                     | Input channel count FFmpeg assumes; the app's decoded callback reports mono. |
 
@@ -216,12 +235,84 @@ Each camera becomes a device with the name it has in the Tuya app.
 | Entity      | Type          | Shows                  | Notes |
 |-------------|---------------|------------------------|-------|
 | Camera name | Camera        | Live video, snapshots  | Also offers a video stream for HomeKit and dashboard cards |
-| Motion      | Binary sensor | Detected or Clear      | Stays on for 12 seconds after the last movement. Unavailable while the camera is not connected. |
+| Motion      | Binary sensor | Detected or Clear      | Combines live-frame detection with recent AOSU event metadata when linked login and event access are available. |
+| Activity event | Event       | One event per new AOSU activity record | Event entity changes for each newly indexed activity; video does not need to be open. |
 | Audio channel records | Sensor | Decrypted conversation-2 record count for the active session | Diagnostic only; includes RTP payload-type counts and framing/decrypt counters, never audio payload bytes. |
 
 Camera and motion entities are unavailable while the Tuya account reports the
-camera as offline. The audio diagnostic sensor follows account availability
-and reports per-session counters.
+camera as offline. The motion sensor also needs either a live stream or a
+recent successful AOSU event poll. The Activity event entity is available only
+when that account event source answers. The audio diagnostic sensor follows
+account availability and reports per-session counters.
+
+### Standby motion events
+
+With **AOSU linked login** and an unambiguous camera-to-serial mapping, the
+integration polls AOSU's event-card index every 30 seconds without opening or
+keeping alive a P2P camera session. It reads event IDs, timestamps, and type
+metadata only. The integration keeps the latest 100 metadata records in
+Home Assistant storage and exposes the newest 20 on the Activity event entity,
+so the panel's Events page survives browser refreshes and Home Assistant
+restarts. It does not retain thumbnails or clips or bypass AOSU storage access.
+Cloud indexing and account entitlements can delay or prevent delivery, so this
+is not a guaranteed real-time push notification. For each new event, Home
+Assistant updates the Motion binary sensor and emits the camera's Activity
+event entity. Use the event entity when an automation should run for every
+record, including events that arrive while the binary sensor is already on.
+
+Example automation trigger:
+
+```yaml
+alias: AOSU camera activity alert
+triggers:
+  - trigger: state
+    entity_id: event.video_doorbell_activity
+actions:
+  - action: persistent_notification.create
+    data:
+      title: Camera activity
+      message: >-
+        AOSU reported activity at
+        {{ trigger.to_state.attributes.event_time }}.
+mode: queued
+```
+
+Replace the entity ID with the Activity event entity created for your camera.
+Standard Tuya login has no AOSU event source, so its image-change detector can
+only run while video is open. The AOSU event source is based on the app's
+authenticated event-list API and still needs confirmation on the target
+account/camera; if the account lacks event access, it will remain unavailable.
+
+### Event-gated Frigate analysis
+
+The optional [Frigate event-window blueprint](blueprints/automation/ha-aosu-camera/aosu_motion_event_frigate_window.yaml)
+turns a Frigate camera on when this integration emits a new AOSU Activity event,
+then turns the whole Frigate camera off after a short window. Repeated events
+extend that window. It uses Frigate's existing MQTT `enabled/set` control and
+the existing go2rtc restream; it does not add another Tuya P2P client. This
+keeps event metadata in Home Assistant and video analysis in the Frigate
+consumer. Import
+the blueprint, select this camera's Activity event entity, and enter Frigate's
+configured camera ID. Frigate MQTT must be available in Home Assistant.
+
+This is event-triggered analysis, not pre-event recording: the AOSU event index
+is polled every 30 seconds, so Frigate may start after the person has already
+left. The current Pi 4 host also does not meet Frigate's documented AVX2 CPU
+requirement for its face-recognition models; run Frigate recognition on an
+AVX2-capable host. The AOSU panel now has a **Facial recognition** page with
+round face snapshots and a person picker. Select an existing name or add a
+new one; Save enrolls that event's face crop in Frigate. To connect it, open
+the integration's options and set the Frigate URL, Frigate camera name, and
+the AOSU camera to pair. Add Frigate credentials if login is enabled. Frigate
+must receive the existing go2rtc stream, have face recognition and snapshots
+enabled, and publish MQTT updates to Home Assistant. Enrollment requires a
+Frigate admin account. Face images and recognition models stay in Frigate;
+Home Assistant stores only a bounded list of event IDs and metadata. This
+page does not start another AOSU/P2P session or keep the battery camera awake.
+Recognition therefore happens only while Frigate is receiving and analyzing
+the existing stream. The optional [face alert blueprint](blueprints/automation/ha-aosu-camera/frigate_face_recognition_alert.yaml)
+can also turn recognition results into a Home Assistant notification and
+logbook entry.
 
 ## AOSU Camera Suite app and panel
 
@@ -245,12 +336,21 @@ untouched.
 The panel uses the same Home Assistant camera entity and the integration's
 existing supervised session. It does not create another P2P client or a second
 camera entity. The live page follows the AOSU-style dark blue layout, camera
-selector, live view, events, talk and settings sections. Event activity is the
-integration's frame-change motion estimate, not a doorbell-press event.
+selector, live view, events, talk and settings sections. Events can come from
+AOSU's account event index while the camera is idle, or from live-frame motion
+detection while a stream is open. Doorbell-ring events remain separate.
 
-The current client receives audio in the same camera session but does not
-implement microphone-to-camera talkback or face recognition. The talk control
-therefore remains disabled and identity/event data is not fabricated. See
+The panel's Talk control captures microphone audio only while the user holds the
+button. It requests browser microphone permission, resamples to 16 kHz mono
+PCM16, and calls the integration's talk services. The integration starts the
+Tuya talk command on the existing stream, sends PCM in 320-byte records, and
+sends the stop command when released. An idle watchdog stops talk if the browser
+disappears. This path is based on Tuya's documented `startAudioTalk`,
+`sendAudioTalkData`, and stop APIs plus the APK's static call path; it has not
+been confirmed against the live AOSU V8P. Microphone permission requires a
+secure Home Assistant URL (HTTPS or localhost). Face identities come from
+Frigate recognition and user enrollment, not from an inference made by this
+integration. See
 [aosu_camera_app/DOCS.md](aosu_camera_app/DOCS.md) for app installation and
 current capability limits.
 
@@ -282,8 +382,8 @@ integration parses those records and feeds the audio into the same viewer
 pipeline. The observed RTP payload type is dynamic (`99`), so its codec mapping
 is still unknown. Tuya's [`setMute` and `startAudioTalk` APIs](https://developer.tuya.com/en/docs/app-development/avfunction?id=Ka6nuvucjujar)
 are distinct: `setMute` controls preview sound, while `startAudioTalk` is the
-phone-microphone-to-camera path. This receive-only implementation does not
-perform talkback.
+phone-microphone-to-camera path. The panel's talk control uses that separate
+uplink path and shares the existing P2P session.
 The Tuya docs' [`Audio data` section](https://developer.tuya.com/en/docs/app-development/avfunction?id=Ka6nuvucjujar#title-23-Audio%20data)
 describes `receiveSpeakerEchoData` as microphone PCM collected by the app after
 echo cancellation, then optionally sent back to the camera with
@@ -291,16 +391,23 @@ echo cancellation, then optionally sent back to the camera with
 Malformed records and non-RTP packets are dropped. The APK's native RTP
 dispatcher contains AAC, PCM, G.711 μ-law and G.711 A-law unpackers, selected
 from the RTP payload type. AOSU starts preview with PCM output, and the Java
-callback reports 16 kHz mono, 16-bit output in 320-byte buffers (10 ms). That
-is decoded callback output, not proof of the wire codec. The APK's Java enum
-labels callback types as PCM `129`, G.711 μ-law `133`, and G.711 A-law `134`;
-those values are callback metadata, not RTP payload-type assignments. The
-negotiated RTP map and an audio-start control result are still unverified, so
-the wire codec and enable sequence remain unresolved. The current live capture
+callback reports 16 kHz mono, 16-bit output in 320-byte buffers (10 ms), with
+audio type `129` (PCM). That is decoded callback output, not by itself proof of
+the wire codec. Three sanitized conversation-2 captures show dynamic RTP
+payload type `99`, fixed 320-byte payloads, continuous sequence numbers, and
+roughly 9–11 ms arrival spacing. This strongly matches 10 ms PCM16 blocks, but
+the RTP timestamps do not follow a normal 16 kHz sample-clock increment, so
+the negotiated wire mapping remains an inference. The owner has confirmed
+that audio is audible in the Home Assistant live player on the tested V8P.
+The APK's Java enum labels callback types as PCM `129`, G.711 μ-law `133`, and
+G.711 A-law `134`; those are callback metadata, not RTP payload-type
+assignments.
+The talk command and data framing are statically mapped from the APK but do not
+yet have a live-camera acknowledgement capture. The current live capture
 reports dynamic RTP payload type 99, which does not identify its codec. PCM
-16 kHz mono is enabled as the first decode profile because it matches AOSU's
-decoded callback output; that is a testable profile, not proof that the wire
-payload is PCM. The options also allow G.711, AAC, or video-only mode. Standard
+16 kHz mono is the default because it matches the callback metadata and the
+captured payload sizing; keep the other options available for different
+firmware or models. Standard
 RTP types 0 and 8 identify PCMU/PCMA; types 10 and 11 identify L16, as assigned
 by [RFC 3551](https://www.rfc-editor.org/rfc/rfc3551.html).
 Known codec/rate mismatches are skipped. Empty RTP packets still contribute
@@ -314,8 +421,8 @@ not identify the camera-to-app wire codec. The APK's AAC unpacker skips four
 bytes after the fixed RTP header and wraps the remaining access unit in ADTS;
 the AAC profile mirrors that transformation. FFmpeg converts accepted audio to
 AAC in the same MPEG-TS stream as video. For PCM, 16 kHz mono is the starting
-profile from the app callback. This feature is receive-only; it does not
-implement talkback. A still image or MJPEG preview has no audio track; play the
+profile from the app callback. Microphone talkback is a separate uplink path.
+A still image or MJPEG preview has no audio track; play the
 Home Assistant live video stream to hear the muxed audio. Check the diagnostic
 sensor's RTP payload-type counts and Home Assistant's FFmpeg logs if the
 selected profile does not decode cleanly. These options apply to every camera
@@ -370,15 +477,19 @@ FFmpeg process using the selected PCM/G.711/AAC interpretation, then muxed as
 AAC alongside video. The AAC path removes
 the four-byte prefix and prepends an ADTS header in the same way as the APK's
 native unpacker. The parser has synthetic-
-vector coverage, but the saved capture does not contain a verified decrypted
-audio vector or negotiated RTP codec map, so live audio playback still needs
-listening confirmation. The initial PCM profile matches AOSU's decoded callback
-metadata but does not by itself prove the wire codec.
+vector coverage. The saved captures provide strong packet-size/cadence evidence
+for PCM16 at 16 kHz, and the owner confirmed audible output through Home
+Assistant on the V8P. RTP payload type 99 remains dynamically assigned, so
+this codec mapping is not claimed as a protocol-level guarantee for other
+firmware or models.
 
 When the connection drops, Home Assistant reconnects on its own, waiting a
 little longer after each failed attempt.
 
-The cameras report no motion, so the motion sensor reads it from the pictures.
+When the live session is open, the integration can also estimate motion from
+the received pictures. In AOSU-linked mode, the idle event source comes from
+new event metadata reported by the authenticated AOSU account API; it does not
+keep the battery camera awake.
 A picture of a busy scene takes more space than a picture of a quiet one, so
 the sensor compares the size of each picture with the one before. It learns
 how much a quiet scene varies, following the camera from day into night, and
@@ -401,9 +512,10 @@ refreshed when you select **Reconfigure** on the integration.
 **The camera is unavailable.** The Tuya account reports it as offline. Check
 that it has power and Wi-Fi.
 
-**The motion sensor is unavailable.** Motion is only known while the camera is
-connected. With **Keep connected** off, that is only while someone is
-watching it.
+**The motion sensor is unavailable.** It needs a live video stream, or an
+AOSU-linked login whose event index is currently reachable for this camera.
+Standard Tuya login does not provide the AOSU standby event source. AOSU event
+access and indexing can depend on the account, model, and service plan.
 
 **The Tuya app cannot connect to the camera.** **Keep connected** is holding
 the camera. Turn it off to share the camera with the app.
@@ -418,9 +530,10 @@ until they are unplugged. Unplug the camera for a few seconds and plug it back
 in. Meanwhile Home Assistant only tries again every 15 minutes, and the notice
 goes away once video returns.
 
-**Motion triggers too often, or misses movement.** Raise **Motion
-sensitivity** to get fewer false alarms, or lower it to catch more. The sensor
-cannot tell a cat from the lights coming on.
+**Live-frame motion triggers too often, or misses movement.** Raise **Motion
+sensitivity** to get fewer false alarms, or lower it to catch more. The image
+detector cannot tell a cat from the lights coming on. AOSU event metadata is
+camera-classified, but can arrive late or be unavailable for some accounts.
 
 **HomeKit does not offer recording.** HomeKit only records cameras that have a
 motion sensor. In the HomeKit Bridge options for the camera, link it to the
