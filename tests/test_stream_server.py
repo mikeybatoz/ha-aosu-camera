@@ -23,6 +23,8 @@ from custom_components.tuya_ipc_p2p.tuya_ipc_p2p_sdk.audio import (
 )
 from tests.doubles import DEVICE_ID, JPEG
 
+NON_BLOCKING = False
+
 
 async def _read_encoded(
     url: str, wanted_bytes: int, deadline_seconds: float = 30.0
@@ -189,9 +191,9 @@ async def test_parsed_audio_payloads_are_sent_as_udp_datagrams(socket_enabled):
     loop = asyncio.get_running_loop()
     receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     receiver.bind(("127.0.0.1", 0))
-    receiver.setblocking(False)
+    receiver.setblocking(NON_BLOCKING)
     sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    sender.setblocking(False)
+    sender.setblocking(NON_BLOCKING)
     payload = b"audio-sample-payload"
     queue: asyncio.Queue[AudioRtpPacket] = asyncio.Queue()
     queue.put_nowait(AudioRtpPacket(96, 7, 700, 1234, marker=False, payload=payload))
@@ -220,9 +222,9 @@ async def test_aac_audio_gets_adts_framing_before_ffmpeg(socket_enabled):
     loop = asyncio.get_running_loop()
     receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     receiver.bind(("127.0.0.1", 0))
-    receiver.setblocking(False)
+    receiver.setblocking(NON_BLOCKING)
     sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    sender.setblocking(False)
+    sender.setblocking(NON_BLOCKING)
     access_unit = b"\x11\x22\x33"
     queue: asyncio.Queue[AudioRtpPacket] = asyncio.Queue()
     queue.put_nowait(
@@ -262,9 +264,9 @@ async def test_raw_pcm_input_drops_records_not_aligned_to_sample_frames(
     loop = asyncio.get_running_loop()
     receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     receiver.bind(("127.0.0.1", 0))
-    receiver.setblocking(False)
+    receiver.setblocking(NON_BLOCKING)
     sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    sender.setblocking(False)
+    sender.setblocking(NON_BLOCKING)
     queue: asyncio.Queue[AudioRtpPacket] = asyncio.Queue()
     queue.put_nowait(AudioRtpPacket(96, 1, 100, 7, marker=False, payload=b"\x01"))
     queue.put_nowait(AudioRtpPacket(96, 2, 200, 7, marker=False, payload=b"\x02\x00"))
