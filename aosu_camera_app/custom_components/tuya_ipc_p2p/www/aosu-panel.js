@@ -1,6 +1,8 @@
 /* AOSU-inspired Home Assistant panel, backed by the integration's one camera entity. */
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const COMMUNITY_URL = "https://community.home-assistant.io/t/aosu-v8p-doorbell-camera/1039105";
+const GITHUB_ISSUE_URL = "https://github.com/mikeybatoz/ha-aosu-camera/issues/new";
 
 class TuyaIpcP2pAosuPanel extends HTMLElement {
   constructor() {
@@ -268,14 +270,39 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
         .symbol { font-size:19px;line-height:1; }
         .drawer-scrim { position:fixed;inset:0;z-index:7;background:#071018a8; }
         .drawer-scrim[hidden],.drawer[hidden] { display:none; }
-        .drawer { position:fixed;inset:0 auto 0 0;z-index:8;width:min(320px,86vw);padding:12px;background:#263a4a;box-shadow:12px 0 36px #07101866; }
-        .drawer-head { min-height:60px;display:flex;align-items:center;gap:12px;padding:6px 10px 16px;border-bottom:1px solid #ffffff18;font-size:18px;font-weight:500; }
-        .drawer-head ha-icon { --mdc-icon-size:25px;color:#d7ebf4; }
-        .drawer-list { display:grid;gap:5px;padding-top:13px; }
-        .drawer-item { min-height:50px;display:flex;align-items:center;gap:16px;padding:0 13px;border:0;border-radius:10px;background:transparent;color:#d9e4ea;text-align:left;font-size:15px; }
-        .drawer-item:hover,.drawer-item.active { background:#ffffff16;color:#fff; }
-        .drawer-item ha-icon { color:#c5d8e2; }
-        .drawer-caption { margin:20px 12px 7px;color:#aebfca;font-size:11px;text-transform:uppercase;letter-spacing:.1em; }
+        .drawer { position:fixed;inset:0 auto 0 0;z-index:8;width:min(390px,88vw);max-height:100dvh;overflow:auto;
+          padding:18px 15px max(20px,env(safe-area-inset-bottom));background:#f2f1f6;color:#24262b;
+          box-shadow:12px 0 36px #07101844; }
+        .drawer-profile { min-height:66px;display:flex;align-items:center;gap:12px;padding:3px 8px 16px; }
+        .drawer-avatar { width:48px;height:48px;display:grid;place-items:center;flex:0 0 auto;border-radius:50%;
+          background:#2481c8;color:#fff; }
+        .drawer-avatar ha-icon { --mdc-icon-size:28px; }
+        .drawer-profile-copy { min-width:0;display:grid;gap:3px; }
+        .drawer-user-name { overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;font-weight:600; }
+        .drawer-camera-count { color:#73777e;font-size:13px; }
+        .drawer-suite-card { min-height:112px;display:flex;align-items:center;justify-content:space-between;gap:12px;
+          margin:0 0 14px;padding:16px 18px;border:1px solid #ffffffaa;border-radius:20px;
+          background:linear-gradient(135deg,#9fadc2 0%,#8996aa 100%);color:#fff; }
+        .drawer-suite-copy { min-width:0; }
+        .drawer-suite-name { font-size:17px;font-weight:600; }
+        .drawer-suite-detail { margin-top:6px;color:#f3f5fa;font-size:13px;line-height:1.35; }
+        .drawer-suite-button { flex:0 0 auto;padding:9px 13px;border:0;border-radius:20px;background:#fff;color:#2879bd;
+          font-size:13px;font-weight:600; }
+        .drawer-group { display:grid;gap:0;overflow:hidden;margin:0 0 13px;padding:3px 0;border-radius:20px;background:#fff;
+          box-shadow:0 2px 9px #2633420a; }
+        .drawer-item { width:100%;min-height:56px;display:flex;align-items:center;gap:13px;padding:0 19px;border:0;
+          border-radius:0;background:transparent;color:#26282d;text-align:left;font-size:16px; }
+        .drawer-item:hover,.drawer-item.active { background:#f3f6f9;color:#176eb0; }
+        .drawer-item ha-icon { width:23px;color:#59616a;--mdc-icon-size:22px; }
+        .drawer-item:hover ha-icon { color:#176eb0; }
+        .contact-form { display:grid;gap:14px;max-width:720px; }
+        .contact-field { display:grid;gap:7px;color:#d9e4ea;font-size:14px;font-weight:500; }
+        .contact-field input,.contact-field textarea { width:100%;padding:12px 13px;border:1px solid #ffffff28;border-radius:10px;
+          outline:none;background:#203543;color:#f5f7fa;font:inherit;font-weight:400; }
+        .contact-field input:focus,.contact-field textarea:focus { border-color:#8bc9ec;box-shadow:0 0 0 2px #8bc9ec44; }
+        .contact-field textarea { min-height:180px;resize:vertical;line-height:1.5; }
+        .contact-actions { display:flex;flex-wrap:wrap;gap:10px; }
+        .contact-status { min-height:24px;color:#d9e4ea;font-size:13px;line-height:1.5; }
         a { color:#d7eefb;text-decoration:none; }
         a:hover { text-decoration:underline; }
         @media(max-width:600px) { .topbar { min-height:60px;gap:7px;padding-inline:8px; } main { padding:18px 12px 24px; } .viewer { min-height:185px; } .nav button { min-width:66px; } .status { font-size:11px; }
@@ -298,17 +325,29 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
         </header>
         <div class="drawer-scrim" data-action="menu-close" hidden></div>
         <aside class="drawer" aria-label="AOSU camera navigation" hidden>
-          <div class="drawer-head"><ha-icon icon="mdi:doorbell-video"></ha-icon><span>AOSU Camera</span></div>
-          <div class="drawer-caption">Camera</div>
-          <nav class="drawer-list">
-            <button class="drawer-item active" data-tab="devices"><ha-icon icon="mdi:home-outline"></ha-icon><span>Devices</span></button>
-            <button class="drawer-item" data-tab="live"><ha-icon icon="mdi:video-outline"></ha-icon><span>Live View</span></button>
-            <button class="drawer-item" data-tab="events"><ha-icon icon="mdi:calendar-clock"></ha-icon><span>Events</span></button>
+          <div class="drawer-profile">
+            <span class="drawer-avatar" aria-hidden="true"><ha-icon icon="mdi:home-account"></ha-icon></span>
+            <div class="drawer-profile-copy"><span class="drawer-user-name">Home Assistant</span><span class="drawer-camera-count">0 cameras</span></div>
+          </div>
+          <section class="drawer-suite-card" aria-label="AOSU Camera Suite">
+            <div class="drawer-suite-copy"><div class="drawer-suite-name">AOSU Camera Suite</div>
+              <div class="drawer-suite-detail">Your cameras, managed in Home Assistant</div></div>
+            <button class="drawer-suite-button" data-tab="devices">Devices</button>
+          </section>
+          <nav class="drawer-group" aria-label="Camera management">
+            <button class="drawer-item" data-action="add-camera"><ha-icon icon="mdi:account-cog-outline"></ha-icon><span>Account management</span></button>
+            <button class="drawer-item" data-tab="devices"><ha-icon icon="mdi:camera-multiple-outline"></ha-icon><span>My cameras</span></button>
+            <button class="drawer-item" data-tab="settings"><ha-icon icon="mdi:tune-variant"></ha-icon><span>Other settings</span></button>
           </nav>
-          <div class="drawer-caption">Manage</div>
-          <nav class="drawer-list">
-            <button class="drawer-item" data-tab="settings"><ha-icon icon="mdi:cog-outline"></ha-icon><span>Device settings</span></button>
-            <button class="drawer-item" data-action="add-camera"><ha-icon icon="mdi:plus-circle-outline"></ha-icon><span>Add or manage cameras</span></button>
+          <nav class="drawer-group" aria-label="Community and support">
+            <button class="drawer-item" data-action="community"><ha-icon icon="mdi:web"></ha-icon><span>Community</span></button>
+            <button class="drawer-item" data-tab="contact"><ha-icon icon="mdi:headset"></ha-icon><span>Contact Us</span></button>
+          </nav>
+          <nav class="drawer-group" aria-label="Project information">
+            <button class="drawer-item" data-tab="about"><ha-icon icon="mdi:information-outline"></ha-icon><span>About</span></button>
+            <button class="drawer-item" data-tab="privacy"><ha-icon icon="mdi:shield-lock-outline"></ha-icon><span>Privacy and data</span></button>
+            <a class="drawer-item" href="https://github.com/mikeybatoz/ha-aosu-camera/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">
+              <ha-icon icon="mdi:license"></ha-icon><span>Open source license</span></a>
           </nav>
         </aside>
         <main>
@@ -345,6 +384,34 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
             <div class="page-heading"><div><h1 class="settings-title">Device settings</h1><div class="subheading">Camera options and information</div></div></div>
             <div class="settings-home"><div class="rows settings-rows"></div></div>
             <div class="settings-detail" hidden><button class="back-row" data-action="settings-back">‹ &nbsp; All settings</button><div class="page-heading"><div><h1 class="settings-detail-title"></h1></div></div><div class="rows settings-detail-rows"></div><div class="notice settings-detail-note"></div></div>
+          </section>
+          <section class="page contact-page" hidden>
+            <div class="page-heading"><div><h1>Contact Us</h1><div class="subheading">Send feedback or ask for help from the community.</div></div></div>
+            <div class="contact-form">
+              <div class="notice">Your draft stays in this page until you open GitHub or copy it to the Home Assistant forum. Nothing is submitted automatically. Don’t include passwords, tokens, or camera keys.</div>
+              <label class="contact-field">Subject<input class="contact-subject" maxlength="120" placeholder="How can we help?"></label>
+              <label class="contact-field">Message<textarea class="contact-message" maxlength="10000" placeholder="Describe what happened, what you expected, and any details that may help."></textarea></label>
+              <div class="contact-actions">
+                <button class="primary" data-action="contact-github">Copy draft and open GitHub</button>
+                <button class="primary" data-action="contact-forum">Copy draft and open forum</button>
+              </div>
+              <div class="contact-status" role="status" aria-live="polite"></div>
+            </div>
+          </section>
+          <section class="page about-page" hidden>
+            <div class="page-heading"><div><h1>About</h1><div class="subheading">AOSU Camera Suite for Home Assistant</div></div></div>
+            <div class="notice"><strong>Community project.</strong> This unofficial panel uses the camera entities already provided by the integration. It does not start a second camera session.</div>
+            <div class="notice">Support drafts open the project’s GitHub issue form or the Home Assistant community topic. Your message is not sent until you submit it there.</div>
+            <div class="rows">
+              <a class="row" href="https://github.com/mikeybatoz/ha-aosu-camera" target="_blank" rel="noopener noreferrer"><span class="row-icon"><ha-icon icon="mdi:github"></ha-icon></span><span class="copy"><span class="row-title">Project on GitHub</span></span><span class="row-chevron">›</span></a>
+              <a class="row" href="https://community.home-assistant.io/t/aosu-v8p-doorbell-camera/1039105" target="_blank" rel="noopener noreferrer"><span class="row-icon"><ha-icon icon="mdi:forum-outline"></ha-icon></span><span class="copy"><span class="row-title">Home Assistant community</span></span><span class="row-chevron">›</span></a>
+            </div>
+          </section>
+          <section class="page privacy-page" hidden>
+            <div class="page-heading"><div><h1>Privacy and data</h1><div class="subheading">What this panel does with your information</div></div></div>
+            <div class="notice"><strong>Local panel behavior.</strong> The panel reads Home Assistant camera entities and sends support text only when you choose GitHub or the forum. It does not attach diagnostics, credentials, or camera keys automatically.</div>
+            <div class="notice">The integration stores its configured account and camera settings in Home Assistant and communicates with the AOSU/Tuya services needed for login and streaming. Frigate face snapshots are requested from your configured Frigate server.</div>
+            <div class="notice">GitHub and the Home Assistant Community are external services. If you submit a message there, their accounts and privacy policies apply.</div>
           </section>
         </main>
         <nav class="nav" aria-label="Camera sections">
@@ -503,6 +570,14 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
     } else if (target.dataset.action === "add-camera") {
       this._menuOpen = false;
       window.location.assign("/config/integrations");
+    } else if (target.dataset.action === "community") {
+      this._menuOpen = false;
+      window.open(COMMUNITY_URL, "_blank", "noopener,noreferrer");
+      this._updateState();
+    } else if (target.dataset.action === "contact-github") {
+      void this._openGithubContactDraft();
+    } else if (target.dataset.action === "contact-forum") {
+      void this._openForumContactDraft();
     } else if (target.dataset.action === "back") {
       if (this._tab === "settings" && this._settingsPage) {
         this._settingsPage = "";
@@ -825,6 +900,69 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
     }));
   }
 
+  _contactFields() {
+    const subject = this.shadowRoot.querySelector(".contact-subject")?.value.trim() || "";
+    const message = this.shadowRoot.querySelector(".contact-message")?.value.trim() || "";
+    return { subject: subject || "AOSU Camera Suite feedback", message };
+  }
+
+  async _openGithubContactDraft() {
+    const { subject, message } = this._contactFields();
+    const status = this.shadowRoot.querySelector(".contact-status");
+    if (!message) {
+      if (status) status.textContent = "Write a message first, then open the GitHub contact form.";
+      return;
+    }
+    const url = new URL(GITHUB_ISSUE_URL);
+    url.searchParams.set("template", "contact.yml");
+    url.searchParams.set("title", subject);
+    window.open(url.toString(), "_blank", "noopener,noreferrer");
+    const copied = await this._copyContactDraft(message);
+    if (status) status.textContent = copied
+      ? "GitHub’s contact form opened and your draft is copied. Paste it into the Message field, review it, and submit it there."
+      : "GitHub’s contact form opened. Copy your draft from this page into its Message field, then submit it there.";
+  }
+
+  async _openForumContactDraft() {
+    const { subject, message } = this._contactFields();
+    const status = this.shadowRoot.querySelector(".contact-status");
+    if (!message) {
+      if (status) status.textContent = "Write a message first, then open the community topic.";
+      return;
+    }
+    window.open(COMMUNITY_URL, "_blank", "noopener,noreferrer");
+    const copied = await this._copyContactDraft(subject + "\n\n" + message);
+    if (status) status.textContent = copied
+      ? "The community topic opened and your draft is copied. Paste it into a reply, review it, and submit it there."
+      : "The community topic opened. Copy your draft from this page and paste it into a reply to post.";
+  }
+
+  async _copyContactDraft(text) {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (error) {
+      // Fall back for Home Assistant instances served from a non-secure origin.
+    }
+
+    const fallback = document.createElement("textarea");
+    fallback.value = text;
+    fallback.setAttribute("readonly", "");
+    fallback.style.position = "fixed";
+    fallback.style.opacity = "0";
+    this.shadowRoot.appendChild(fallback);
+    fallback.select();
+    let copied = false;
+    try {
+      copied = document.execCommand("copy");
+    } finally {
+      fallback.remove();
+    }
+    return copied;
+  }
+
   _updateState() {
     if (!this._hass || !this.shadowRoot.querySelector(".app")) return;
     const cameras = this._cameras();
@@ -1072,6 +1210,13 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
     this.shadowRoot.querySelector(".live-page").hidden = this._tab !== "live";
     this.shadowRoot.querySelector(".events-page").hidden = this._tab !== "events";
     this.shadowRoot.querySelector(".settings-page").hidden = this._tab !== "settings";
+    this.shadowRoot.querySelector(".contact-page").hidden = this._tab !== "contact";
+    this.shadowRoot.querySelector(".about-page").hidden = this._tab !== "about";
+    this.shadowRoot.querySelector(".privacy-page").hidden = this._tab !== "privacy";
+    const drawerCameraCount = this.shadowRoot.querySelector(".drawer-camera-count");
+    if (drawerCameraCount) {
+      drawerCameraCount.textContent = cameras.length + (cameras.length === 1 ? " camera" : " cameras");
+    }
     this.shadowRoot.querySelectorAll(".nav button").forEach((button) =>
       button.classList.toggle("active", button.dataset.tab === this._tab));
     const drawer = this.shadowRoot.querySelector(".drawer");
@@ -1203,6 +1348,6 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
   }
 }
 
-if (!customElements.get("tuya-ipc-p2p-aosu-panel-v211")) {
-  customElements.define("tuya-ipc-p2p-aosu-panel-v211", TuyaIpcP2pAosuPanel);
+if (!customElements.get("tuya-ipc-p2p-aosu-panel-v212")) {
+  customElements.define("tuya-ipc-p2p-aosu-panel-v212", TuyaIpcP2pAosuPanel);
 }

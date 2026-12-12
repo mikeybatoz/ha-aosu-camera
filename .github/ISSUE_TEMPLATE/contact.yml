@@ -1,0 +1,17 @@
+name: Contact / feedback
+description: Ask a question or share feedback about AOSU Camera Suite.
+title: "[Contact] "
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        This is a community-maintained project. Do not include passwords,
+        access tokens, local keys, or private camera URLs.
+  - type: textarea
+    id: message
+    attributes:
+      label: Message
+      description: Share your question, feedback, or feature idea.
+      placeholder: Describe what you need help with.
+    validations:
+      required: true

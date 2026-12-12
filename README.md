@@ -44,6 +44,9 @@ Tuya can change at any time.
 - Use press-and-hold push-to-talk from the sidebar panel. It sends microphone
   audio through the existing P2P session, without opening a second connection;
   the current V8P uplink profile still needs confirmation on a live camera.
+- Use the panel’s **Contact Us** page to copy a message draft and open the
+  project’s GitHub contact form or Home Assistant community topic. Review and
+  submit the message yourself; it is never sent automatically.
 - Receive conversation-2 packets on the same P2P session, with configurable
   audio interpretations and a per-camera diagnostic sensor. The owner has
   confirmed audible audio through Home Assistant on the V8P; other models and
@@ -82,8 +85,11 @@ current integration. A manual integration install is also documented below.
 
 The panel includes a Devices home, camera-specific Live View, Events, and nested
 camera settings menus modeled on the AOSU navigation, with a hamburger drawer,
-menu icons, an add/manage shortcut, and a Facial Recognition entry. The menus
-display Home Assistant entities and clearly label settings the bridge cannot change.
+grouped account, camera, community, and project links, a Contact Us form that
+copies a draft and opens GitHub or the Home Assistant forum for the user to
+review and submit, an add/manage shortcut, and a Facial Recognition entry. The
+menus display Home Assistant entities and clearly label settings the bridge
+cannot change.
 Camera tiles stay passive until tapped; playback still uses the existing camera
 entity. The panel also shows recent camera activity, audio packet status,
 and press-and-hold push-to-talk. Talkback captures browser

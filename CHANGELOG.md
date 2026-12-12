@@ -20,6 +20,10 @@
   go2rtc stream without opening another camera session.
 - Make the Facial Recognition card itself open its page, alongside the Details
   button, and add a one-click Home Assistant App repository badge to the README.
+- Restyle the sidebar drawer with grouped account, camera, community, and project
+  sections, and add Contact Us drafts for GitHub and the Home Assistant forum.
+- Add a dedicated GitHub contact issue form; drafts are copied for review and are
+  never submitted automatically.
 
 ### Limitations
 
