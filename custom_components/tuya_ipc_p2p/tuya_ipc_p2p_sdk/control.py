@@ -16,9 +16,14 @@ conversation.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from .crypto import md5_hex
+
+if TYPE_CHECKING:
+    from .json_types import JsonValue
 
 CONTROL_MAGIC = 0x12345678
 TYPE_AUTH = 1
@@ -33,6 +38,22 @@ _CAPABILITY_PAYLOAD = (
     b'{"cmd":"capability_exchange_req","protocol_version":1,'
     b'"data":{"capabilities":{"opus_encode":1,"opus_decode":1}}}\x00'
 )
+_AUDIO_FIELD_MARKERS = (
+    "audio",
+    "codec",
+    "opus",
+    "pcm",
+    "g711",
+    "sample",
+    "rate",
+    "channel",
+    "bitwidth",
+    "frequency",
+    "mute",
+    "payloadtype",
+)
+_SENSITIVE_FIELD_MARKERS = ("key", "token", "password", "secret", "auth", "uid")
+_MAX_AUDIO_METADATA_FIELDS = 32
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,3 +145,52 @@ def parse_control(plaintext: bytes) -> ControlPacket | None:
         sub_command=int.from_bytes(plaintext[12:16], "little"),
         payload=plaintext[_COMMAND_HEADER_LENGTH:end],
     )
+
+
+def audio_metadata_from_control_payload(payload: bytes) -> dict[str, JsonValue]:
+    """Extract audio-related JSON fields without retaining arbitrary replies."""
+    try:
+        value: object = json.loads(payload.rstrip(b"\x00").decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return {}
+
+    fields: dict[str, JsonValue] = {}
+
+    def collect(current: object, path: str, depth: int) -> None:
+        if depth > 6 or len(fields) >= _MAX_AUDIO_METADATA_FIELDS:
+            return
+        if isinstance(current, dict):
+            for name, child in current.items():
+                if not isinstance(name, str):
+                    continue
+                normalized = name.casefold().replace("_", "").replace("-", "")
+                child_path = f"{path}.{name}" if path else name
+                relevant = any(marker in normalized for marker in _AUDIO_FIELD_MARKERS)
+                sensitive = any(
+                    marker in normalized for marker in _SENSITIVE_FIELD_MARKERS
+                )
+                if (
+                    relevant
+                    and not sensitive
+                    and isinstance(child, (str, int, float, bool, type(None)))
+                ):
+                    fields[child_path] = (
+                        child[:128] if isinstance(child, str) else child
+                    )
+                collect(child, child_path, depth + 1)
+        elif isinstance(current, list):
+            for index, child in enumerate(current[:16]):
+                collect(child, f"{path}[{index}]", depth + 1)
+        elif isinstance(current, str) and path.rsplit(".", 1)[-1] in {
+            "data",
+            "result",
+            "payload",
+        }:
+            try:
+                nested: object = json.loads(current)
+            except json.JSONDecodeError:
+                return
+            collect(nested, path, depth + 1)
+
+    collect(value, "", 0)
+    return fields

@@ -48,6 +48,11 @@ class FakeCameraStream:
         self.last_error_type: str | None = None
         self.media_record_count = 0
         self.media_decrypt_failures = 0
+        self.audio_record_count = 0
+        self.audio_decrypt_failures = 0
+        self.audio_record_bytes = 0
+        self.audio_record_sizes: tuple[int, ...] = ()
+        self.last_audio_record_at = 0.0
         self.access_unit_count = 0
         self.rtp_sequence_gaps = 0
         self.parser_rejected_packets = 0

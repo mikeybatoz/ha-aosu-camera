@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
+import socket
 from pathlib import Path
 
 import aiohttp
@@ -9,7 +11,15 @@ import pytest
 
 from custom_components.tuya_ipc_p2p.stream_server import (
     OUTPUT_FRAME_RATE,
+    AudioConfigurationError,
+    AudioInputConfig,
+    _async_feed_audio,
+    _audio_packet_matches_config,
+    _audio_payload_for_ffmpeg,
     encoder_arguments,
+)
+from custom_components.tuya_ipc_p2p.tuya_ipc_p2p_sdk.audio import (
+    AudioRtpPacket,
 )
 from tests.doubles import DEVICE_ID, JPEG
 
@@ -69,7 +79,7 @@ def _is_alive(pid: int) -> bool:
     """Whether a process is still around, reaped children included."""
     try:
         os.kill(pid, 0)
-    except ProcessLookupError, PermissionError:
+    except (ProcessLookupError, PermissionError):
         return False
     return Path(f"/proc/{pid}/stat").read_text().split()[2] != "Z"
 
@@ -86,6 +96,191 @@ def test_the_encoder_produces_h264_over_mpeg_ts_at_a_fixed_rate():
     # The camera declares a 4:3 pixel aspect ratio in its JPEG headers, which
     # would have every player stretch a 640x480 frame to 16:9.
     assert arguments[arguments.index("-vf") + 1] == "setsar=1"
+
+
+@pytest.mark.parametrize(
+    ("codec", "demuxer"),
+    [
+        ("pcm_s16le", "s16le"),
+        ("pcm_mulaw", "mulaw"),
+        ("pcm_alaw", "alaw"),
+        ("aac", "aac"),
+    ],
+)
+def test_audio_input_is_mapped_and_muxed_as_aac(codec, demuxer):
+    audio_input = AudioInputConfig(codec, 16000, 1)
+    arguments = encoder_arguments(audio_input, 12345)
+    udp_input = arguments.index(
+        "udp://127.0.0.1:12345?fifo_size=512&overrun_nonfatal=1"
+    )
+    second_input = arguments.index("-i", arguments.index("-i") + 1)
+
+    assert arguments[second_input - 6 : second_input] == [
+        "-f",
+        demuxer,
+        "-ar",
+        "16000",
+        "-ac",
+        "1",
+    ]
+    assert arguments[udp_input - 1] == "-i"
+    assert arguments[arguments.index("-map") + 1] == "0:v:0"
+    assert arguments[arguments.index("-map") + 2] == "1:a:0"
+    assert arguments[arguments.index("-c:a") + 1] == "aac"
+    assert arguments[-3:] == ["-f", "mpegts", "pipe:1"]
+
+
+def test_disabled_audio_does_not_add_a_second_input():
+    arguments = encoder_arguments()
+
+    assert "-an" in arguments
+    assert "-thread_queue_size" not in arguments
+    assert not any(argument.startswith("udp://") for argument in arguments)
+
+
+@pytest.mark.parametrize(
+    ("sample_rate", "channels"),
+    [(12345, 1), (16000, 3)],
+)
+def test_audio_input_rejects_unsupported_assumptions(sample_rate, channels):
+    with pytest.raises(AudioConfigurationError):
+        AudioInputConfig("pcm_s16le", sample_rate, channels)
+
+
+@pytest.mark.parametrize(
+    ("payload_type", "codec", "sample_rate", "channels", "matches"),
+    [
+        (0, "pcm_mulaw", 8000, 1, True),
+        (0, "pcm_s16le", 16000, 1, False),
+        (8, "pcm_alaw", 8000, 1, True),
+        (8, "pcm_mulaw", 8000, 1, False),
+        (10, "pcm_s16le", 44100, 2, True),
+        (11, "pcm_s16le", 44100, 1, True),
+        (96, "aac", 16000, 1, True),
+    ],
+)
+def test_static_rtp_types_must_match_selected_format(
+    payload_type, codec, sample_rate, channels, matches
+):
+    packet = AudioRtpPacket(payload_type, 1, 1, 1, marker=False, payload=b"audio")
+
+    assert (
+        _audio_packet_matches_config(
+            packet, AudioInputConfig(codec, sample_rate, channels)
+        )
+        is matches
+    )
+
+
+@pytest.mark.parametrize("codec", ["pcm_s16le", "pcm_mulaw", "pcm_alaw"])
+def test_dynamic_rtp_payload_type_uses_selected_audio_codec(codec):
+    packet = AudioRtpPacket(99, 42, 100, 7, marker=False, payload=bytes(320))
+    audio_input = AudioInputConfig(codec, 16000, 1)
+
+    assert _audio_packet_matches_config(packet, audio_input)
+    assert _audio_payload_for_ffmpeg(packet, audio_input) == packet.payload
+
+
+async def test_parsed_audio_payloads_are_sent_as_udp_datagrams():
+    loop = asyncio.get_running_loop()
+    receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    receiver.bind(("127.0.0.1", 0))
+    receiver.setblocking(blocking=False)
+    sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sender.setblocking(blocking=False)
+    payload = b"audio-sample-payload"
+    queue: asyncio.Queue[AudioRtpPacket] = asyncio.Queue()
+    queue.put_nowait(AudioRtpPacket(96, 7, 700, 1234, marker=False, payload=payload))
+    feeder = asyncio.create_task(
+        _async_feed_audio(
+            sender,
+            queue,
+            AudioInputConfig("pcm_s16le", 16000, 1),
+            ("127.0.0.1", receiver.getsockname()[1]),
+        )
+    )
+    try:
+        data, _address = await asyncio.wait_for(
+            loop.sock_recvfrom(receiver, 65507), timeout=1
+        )
+        assert data == payload
+    finally:
+        feeder.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await feeder
+        sender.close()
+        receiver.close()
+
+
+async def test_aac_audio_gets_adts_framing_before_ffmpeg():
+    loop = asyncio.get_running_loop()
+    receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    receiver.bind(("127.0.0.1", 0))
+    receiver.setblocking(blocking=False)
+    sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sender.setblocking(blocking=False)
+    access_unit = b"\x11\x22\x33"
+    queue: asyncio.Queue[AudioRtpPacket] = asyncio.Queue()
+    queue.put_nowait(
+        AudioRtpPacket(
+            96,
+            7,
+            700,
+            1234,
+            marker=False,
+            payload=b"\x00\x00\x00\x00" + access_unit,
+        )
+    )
+    feeder = asyncio.create_task(
+        _async_feed_audio(
+            sender,
+            queue,
+            AudioInputConfig("aac", 16000, 1),
+            ("127.0.0.1", receiver.getsockname()[1]),
+        )
+    )
+    try:
+        data, _address = await asyncio.wait_for(
+            loop.sock_recvfrom(receiver, 65507), timeout=1
+        )
+        assert data == b"\xff\xf1\x60\x40\x01\x5f\xfc" + access_unit
+    finally:
+        feeder.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await feeder
+        sender.close()
+        receiver.close()
+
+
+async def test_raw_pcm_input_drops_records_not_aligned_to_sample_frames():
+    loop = asyncio.get_running_loop()
+    receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    receiver.bind(("127.0.0.1", 0))
+    receiver.setblocking(blocking=False)
+    sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sender.setblocking(blocking=False)
+    queue: asyncio.Queue[AudioRtpPacket] = asyncio.Queue()
+    queue.put_nowait(AudioRtpPacket(96, 1, 100, 7, marker=False, payload=b"\x01"))
+    queue.put_nowait(AudioRtpPacket(96, 2, 200, 7, marker=False, payload=b"\x02\x00"))
+    feeder = asyncio.create_task(
+        _async_feed_audio(
+            sender,
+            queue,
+            AudioInputConfig("pcm_s16le", 16000, 1),
+            ("127.0.0.1", receiver.getsockname()[1]),
+        )
+    )
+    try:
+        data, _address = await asyncio.wait_for(
+            loop.sock_recvfrom(receiver, 65507), timeout=1
+        )
+        assert data == b"\x02\x00"
+    finally:
+        feeder.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await feeder
+        sender.close()
+        receiver.close()
 
 
 async def test_a_wrong_token_is_not_served(

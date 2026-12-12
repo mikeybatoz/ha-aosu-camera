@@ -81,12 +81,18 @@
         "data": {
           "keep_connected": "Manter conectado",
           "motion_sensitivity": "Sensibilidade de movimento",
-          "scan_interval": "Intervalo de atualização"
+          "scan_interval": "Intervalo de atualização",
+          "audio_codec": "Formato de áudio da conversa 2",
+          "audio_sample_rate": "Taxa de amostragem do áudio",
+          "audio_channels": "Canais de áudio"
         },
         "data_description": {
           "keep_connected": "Mantém a sessão da câmera aberta continuamente. Desativado (padrão), as miniaturas do painel usam a última imagem e não ativam a câmera a bateria. Abrir a visualização ao vivo inicia a sessão; ela é encerrada um minuto depois que o último espectador sai.",
           "motion_sensitivity": "O quanto um quadro precisa diferir do anterior para contar como movimento, como um múltiplo da diferença que esta câmera apresenta quando nada acontece. Valores menores detectam mais e geram mais alarmes falsos.",
-          "scan_interval": "Com que frequência a conta é consultada em busca de nomes, disponibilidade e chaves locais rotacionadas das câmeras. Não afeta o vídeo, que é enviado pela própria câmera."
+          "scan_interval": "Com que frequência a conta é consultada em busca de nomes, disponibilidade e chaves locais rotacionadas das câmeras. Não afeta o vídeo, que é enviado pela própria câmera.",
+          "audio_codec": "Recebe o áudio da conversa 2 e o muxa no mesmo fluxo de vídeo ao vivo. PCM mono de 16 kHz é o perfil inicial, correspondente aos metadados do callback decodificado da AOSU. O RTP ao vivo usa o tipo dinâmico 99, então o codec transmitido ainda não foi identificado de forma independente. Não habilita áudio de retorno.",
+          "audio_sample_rate": "Taxa assumida pelo FFmpeg para o formato recebido. O callback decodificado da AOSU informa PCM mono de 16 kHz; o tipo RTP dinâmico 99 não define um mapeamento padrão de codec.",
+          "audio_channels": "Quantidade de canais assumida pelo FFmpeg para o formato bruto selecionado. O callback decodificado da AOSU informa saída mono; o mapeamento transmitido da conversa 2 ainda não foi confirmado."
         }
       }
     }
@@ -106,6 +112,11 @@
     "binary_sensor": {
       "motion": {
         "name": "Movimento"
+      }
+    },
+    "sensor": {
+      "audio_records": {
+        "name": "Registros do canal de áudio"
       }
     }
   },

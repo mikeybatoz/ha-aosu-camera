@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.4.0] - Unreleased
+
+### Features
+
+- Add an AOSU-inspired Home Assistant sidebar panel that reuses the existing
+  camera entity and supervised stream.
+- Add the AOSU Camera Suite Home Assistant App to install or back up and upgrade
+  the integration on supported systems.
+- Show current-session audio, frame-change activity, and truthful availability
+  states for talkback and face recognition.
+
+## [1.3.0] - Unreleased
+
+### Features
+
+- Mux conversation-2 audio into the existing per-viewer video FFmpeg pipeline,
+  with PCM 16 kHz mono as the initial profile and configurable codec options.
+- Keep one shared camera session for audio and video and expose conversation-2
+  packet metadata through a diagnostic sensor.
+
 ## [1.2.2](https://github.com/roquerodrigo/ha-tuya-ipc-p2p/compare/v1.2.1...v1.2.2) (2026-11-24)
 
 ### Bug fixes

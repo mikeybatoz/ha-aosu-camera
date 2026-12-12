@@ -16,6 +16,7 @@ _READ_CHUNK_BYTES = 65536
 _MAX_JPEG_BYTES = 16 << 20
 _RESTART_DELAY_SECONDS = 1.0
 _SHUTDOWN_GRACE_SECONDS = 2.0
+_MAX_STDERR_LINES_PER_PROCESS = 12
 
 
 def decoder_arguments() -> list[str]:
@@ -53,6 +54,8 @@ class HevcJpegDecoder:
         self._task: asyncio.Task[None] | None = None
         self._process: asyncio.subprocess.Process | None = None
         self._stopping = asyncio.Event()
+        self._submitted_access_units = 0
+        self._decoded_frames = 0
 
     async def async_start(self) -> None:
         """Start the decoder worker if it is not already running."""
@@ -70,6 +73,16 @@ class HevcJpegDecoder:
                 self._queue.get_nowait()
         with contextlib.suppress(asyncio.QueueFull):
             self._queue.put_nowait(access_unit)
+            self._submitted_access_units += 1
+            if (
+                self._submitted_access_units in (1, 100)
+                or self._submitted_access_units % 500 == 0
+            ):
+                LOGGER.debug(
+                    "HEVC decoder received access unit %s (%s bytes)",
+                    self._submitted_access_units,
+                    len(access_unit),
+                )
 
     async def async_stop(self) -> None:
         """Stop the process and discard queued access units."""
@@ -90,18 +103,29 @@ class HevcJpegDecoder:
         while not self._stopping.is_set():
             process: asyncio.subprocess.Process | None = None
             reader: asyncio.Task[None] | None = None
+            stderr_reader: asyncio.Task[None] | None = None
             try:
                 process = await asyncio.create_subprocess_exec(
                     self._ffmpeg_binary,
                     *decoder_arguments(),
                     stdin=asyncio.subprocess.PIPE,
                     stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.DEVNULL,
+                    stderr=asyncio.subprocess.PIPE,
                 )
                 self._process = process
+                LOGGER.debug("Started HEVC-to-JPEG decoder process")
                 if process.stdout is not None:
                     reader = asyncio.create_task(self._async_read_jpegs(process.stdout))
+                if process.stderr is not None:
+                    stderr_reader = asyncio.create_task(
+                        self._async_read_stderr(process.stderr)
+                    )
                 await self._async_feed(process)
+                if process.returncode is not None:
+                    LOGGER.warning(
+                        "HEVC decoder process exited with status %s",
+                        process.returncode,
+                    )
             except asyncio.CancelledError:
                 raise
             except (OSError, BrokenPipeError, ConnectionError) as exception:
@@ -117,6 +141,10 @@ class HevcJpegDecoder:
                     reader.cancel()
                     with contextlib.suppress(asyncio.CancelledError):
                         await reader
+                if stderr_reader is not None:
+                    stderr_reader.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await stderr_reader
             if not self._stopping.is_set():
                 await asyncio.sleep(_RESTART_DELAY_SECONDS)
 
@@ -154,7 +182,29 @@ class HevcJpegDecoder:
                     break
                 frame = bytes(buffer[: end + 2])
                 del buffer[: end + 2]
+                self._decoded_frames += 1
+                if self._decoded_frames == 1:
+                    LOGGER.info(
+                        "HEVC decoder produced its first JPEG frame (%s bytes)",
+                        len(frame),
+                    )
+                elif self._decoded_frames % 500 == 0:
+                    LOGGER.debug("HEVC decoder produced %s JPEG frames", self._decoded_frames)
                 self._on_frame(frame)
+
+    async def _async_read_stderr(self, stderr: asyncio.StreamReader) -> None:
+        """Surface a bounded number of FFmpeg errors to the Home Assistant log."""
+        logged = 0
+        while line := await stderr.readline():
+            message = line.decode(errors="replace").strip()
+            if not message:
+                continue
+            if logged < _MAX_STDERR_LINES_PER_PROCESS:
+                LOGGER.warning("HEVC decoder: %s", message[:500])
+                logged += 1
+            elif logged == _MAX_STDERR_LINES_PER_PROCESS:
+                LOGGER.warning("HEVC decoder: further FFmpeg diagnostics suppressed")
+                logged += 1
 
     async def _async_terminate(self, process: asyncio.subprocess.Process) -> None:
         """Close ffmpeg gracefully, then kill it if it does not exit."""

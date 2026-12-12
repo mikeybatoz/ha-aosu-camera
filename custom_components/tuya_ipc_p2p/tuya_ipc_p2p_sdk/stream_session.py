@@ -5,10 +5,17 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import time
-from typing import TYPE_CHECKING
+from collections import deque
+from typing import TYPE_CHECKING, TypedDict
 
 from .const import CLOSE_REASON_BUSY, LOGGER
-from .control import auth_credential, is_control, parse_control, start_sequence
+from .control import (
+    audio_metadata_from_control_payload,
+    auth_credential,
+    is_control,
+    parse_control,
+    start_sequence,
+)
 from .crypto import decrypt_record, encrypt_record, random_alphanumeric
 from .exceptions import (
     TuyaIpcP2pDeviceBusyError,
@@ -33,6 +40,17 @@ if TYPE_CHECKING:
     from .json_types import JsonValue
     from .models import MqttIdentity, RelayToken, StreamConfig
     from .signaling import SdpOffer
+
+
+class ControlReplySummary(TypedDict):
+    """Non-sensitive fields retained from a channel-0 reply."""
+
+    type: int
+    flag: int
+    sub_command: int
+    payload_length: int
+    audio_fields: dict[str, JsonValue]
+
 
 _ANSWER_TIMEOUT_SECONDS = 20.0
 _VIDEO_TIMEOUT_SECONDS = 20.0
@@ -60,6 +78,7 @@ class StreamSession:
         uid: str,
         on_access_unit: Callable[[bytes], None],
         on_wake_dp: Callable[[str], Awaitable[bool]] | None = None,
+        on_audio_record: Callable[[bytes], None] | None = None,
     ) -> None:
         """Bind the session to one config and the callback its frames go to."""
         loop = asyncio.get_running_loop()
@@ -68,6 +87,7 @@ class StreamSession:
         self._uid = uid
         self._on_access_unit = on_access_unit
         self._on_wake_dp = on_wake_dp
+        self._on_audio_record = on_audio_record
         self._depacketizer = HevcRtpDepacketizer()
         self._candidates: list[str] = []
         self._candidate_tasks: set[asyncio.Task[None]] = set()
@@ -79,7 +99,12 @@ class StreamSession:
         self._answer_key = b""
         self._media_records = 0
         self._media_decrypt_failures = 0
+        self._audio_records = 0
+        self._audio_decrypt_failures = 0
+        self._audio_record_bytes = 0
+        self._audio_record_sizes: deque[int] = deque(maxlen=32)
         self._control_records = 0
+        self._control_reply_summaries: deque[ControlReplySummary] = deque(maxlen=16)
         self._access_units = 0
         self._closing = False
         self._stage = "created"
@@ -105,9 +130,34 @@ class StreamSession:
         return self._media_decrypt_failures
 
     @property
+    def audio_record_count(self) -> int:
+        """Return decrypted messages received on conversation 2."""
+        return self._audio_records
+
+    @property
+    def audio_decrypt_failures(self) -> int:
+        """Return conversation-2 messages that failed decryption."""
+        return self._audio_decrypt_failures
+
+    @property
+    def audio_record_bytes(self) -> int:
+        """Return the decrypted byte count for conversation 2."""
+        return self._audio_record_bytes
+
+    @property
+    def audio_record_sizes(self) -> tuple[int, ...]:
+        """Return recent decrypted record lengths without exposing audio data."""
+        return tuple(self._audio_record_sizes)
+
+    @property
     def control_record_count(self) -> int:
         """Return decrypted control messages received on the video conversation."""
         return self._control_records
+
+    @property
+    def control_reply_summaries(self) -> tuple[ControlReplySummary, ...]:
+        """Return recent channel-0 reply headers and whitelisted audio metadata."""
+        return tuple(self._control_reply_summaries)
 
     @property
     def media_packet_count(self) -> int:
@@ -180,8 +230,9 @@ class StreamSession:
         try:
             if self._on_wake_dp is not None:
                 self._stage = "waking_device"
-                # Send one wake attempt before the P2P offer, then let the
-                # remaining wake burst run alongside session negotiation.
+                # Send the first wake attempt before the P2P offer. Continue
+                # the observed wake burst while P2P negotiates so the remaining
+                # rapid sends do not block camera startup.
                 first_wake_sent = asyncio.Event()
                 wake_task = asyncio.create_task(
                     self._async_wake_low_power_device(first_wake_sent)
@@ -426,11 +477,21 @@ class StreamSession:
         except TuyaIpcP2pError:
             return
         if packet is not None:
+            summary: ControlReplySummary = {
+                "type": packet.type,
+                "flag": packet.flag,
+                "sub_command": packet.sub_command,
+                "payload_length": len(packet.payload),
+                "audio_fields": audio_metadata_from_control_payload(packet.payload),
+            }
+            self._control_reply_summaries.append(summary)
             LOGGER.debug(
-                "Channel-0 reply type=0x%x flag=%s sub=0x%x",
+                "Channel-0 reply type=0x%x flag=%s sub=0x%x payload=%s audio=%s",
                 packet.type,
                 packet.flag,
                 packet.sub_command,
+                len(packet.payload),
+                summary["audio_fields"],
             )
 
     def _on_relay_message(self, conversation: int, record: bytes) -> None:
@@ -444,10 +505,24 @@ class StreamSession:
         except TuyaIpcP2pError:
             if conversation == 1:
                 self._media_decrypt_failures += 1
+            else:
+                self._audio_decrypt_failures += 1
             return
         if is_control(plaintext):
             if conversation == 1:
                 self._control_records += 1
+            return
+        if conversation == 2:
+            self._audio_records += 1
+            self._audio_record_bytes += len(plaintext)
+            self._audio_record_sizes.append(len(plaintext))
+            if self._audio_records == 1:
+                LOGGER.debug(
+                    "First decrypted audio-conversation record (%s bytes)",
+                    len(plaintext),
+                )
+            if self._on_audio_record is not None:
+                self._on_audio_record(plaintext)
             return
         if conversation != 1:
             return

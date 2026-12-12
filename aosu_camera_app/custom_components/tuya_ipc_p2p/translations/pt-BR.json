@@ -1,0 +1,129 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Conta Tuya / AOSU vinculada (experimental)",
+        "description": "Caminho AOSU experimental: faz login na AOSU, lê a conta Tuya vinculada e estabelece uma sessão de câmera Tuya IPC P2P. A transmissão ao vivo foi verificada com um AOSU V8P; outros modelos e contas podem diferir.",
+        "data": {
+          "login_with_uid": "Tentar login AOSU vinculado (experimental)",
+          "account": "E-mail ou nome Tuya vinculado",
+          "password": "Senha",
+          "country_code": "Código telefônico do país",
+          "region": "Região",
+          "client_identity_json": "Identidade do dispositivo AOSU (JSON, opcional)"
+        },
+        "data_description": {
+          "login_with_uid": "Ative para uma conta AOSU. A transmissão ao vivo foi verificada com um AOSU V8P; este caminho de compatibilidade ainda é experimental.",
+          "country_code": "Digite 1 para os Estados Unidos. +1 também é aceito; não use hífen. Digite 55 para o Brasil.",
+          "region": "Informe o código da região da Tuya, como us. O login AOSU vinculado atualmente aceita us.",
+          "client_identity_json": "Cole o JSON de identidade do dispositivo AOSU. Ele contém uma impressão digital estável do dispositivo, portanto mantenha-o privado. Ele não contém tokens de sessão."
+        }
+      },
+      "cameras": {
+        "title": "Escolher câmeras",
+        "description": "Escolha quais câmeras desta conta adicionar ao Home Assistant. Todas as câmeras compatíveis encontradas vêm selecionadas por padrão. O ID do dispositivo aparece ao lado do nome para diferenciar câmeras com nomes parecidos.",
+        "data": {
+          "camera_ids": "Câmeras para adicionar"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Entrar novamente",
+        "description": "A nuvem da Tuya rejeitou as credenciais salvas. As câmeras já configuradas são mantidas.",
+        "data": {
+          "login_with_uid": "Tentar login AOSU vinculado (experimental)",
+          "account": "E-mail ou nome Tuya vinculado",
+          "password": "Senha",
+          "country_code": "Código telefônico do país",
+          "region": "Região",
+          "client_identity_json": "Identidade do dispositivo AOSU (JSON, opcional)"
+        }
+      },
+      "reconfigure": {
+        "title": "Conta Tuya",
+        "description": "Atualize a conta e refaça a lista de câmeras que ela expõe.",
+        "data": {
+          "login_with_uid": "Tentar login AOSU vinculado (experimental)",
+          "account": "E-mail ou nome Tuya vinculado",
+          "password": "Senha",
+          "country_code": "Código telefônico do país",
+          "region": "Região",
+          "client_identity_json": "Identidade do dispositivo AOSU (JSON, opcional)"
+        }
+      }
+    },
+    "error": {
+      "client_identity": "O JSON de identidade AOSU não é válido. Cole o arquivo JSON completo de transferência ou deixe o campo vazio.",
+      "auth": "A conta, a senha, o código do país ou a região está errada.",
+      "aosu_connection": "Não foi possível alcançar o serviço de login da AOSU. Verifique a conexão e tente novamente.",
+      "aosu_config": "O login vinculado à AOSU aceita atualmente a região dos EUA e um código numérico, como 1. Confira essas configurações.",
+      "aosu_auth": "A AOSU rejeitou o primeiro login. Verifique a conta, a senha, o código do país e a região.",
+      "aosu_linkage": "O login na AOSU foi bem-sucedido, mas a resposta não trouxe um nome de usuário Tuya vinculado a esta conta.",
+        "linked_token": "O login na AOSU foi bem-sucedido, mas a Tuya não emitiu um token de login UID vinculado. A compatibilidade de identidade do app e região AOSU/Tuya ainda é experimental.",
+        "linked_auth": "O login na AOSU e a obtenção do token Tuya foram bem-sucedidos, mas a Tuya rejeitou o login UID final. O app AOSU envia a mesma senha nesta etapa; o erro ainda pode indicar incompatibilidade de identidade, assinatura ou provisionamento do app. Não altere sua senha AOSU apenas por causa deste erro.",
+      "linked_auth_passwd_wrong": "O login na AOSU e a obtenção do token Tuya foram bem-sucedidos, mas a Tuya retornou USER_PASSWD_WRONG na solicitação final de UID vinculado. Esse código não permite saber se a rejeição veio do provisionamento da senha do UID ou do perfil de solicitação específico da AOSU. Não altere sua senha AOSU apenas por causa deste erro.",
+      "no_camera_selected": "Selecione pelo menos uma câmera para continuar.",
+      "camera_selection_invalid": "Só é possível selecionar câmeras encontradas para esta conta.",
+      "connection": "Não foi possível alcançar a nuvem da Tuya.",
+      "no_cameras": "Nenhum dispositivo desta conta responde à API de configuração IPC, então não há nada para transmitir.",
+      "unknown": "Erro inesperado."
+    },
+    "abort": {
+      "already_configured": "Esta conta já está configurada.",
+      "reauth_successful": "A reautenticação foi concluída.",
+      "reconfigure_successful": "A conta foi atualizada.",
+      "unique_id_mismatch": "As credenciais pertencem a outra conta."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opções",
+        "data": {
+          "keep_connected": "Manter conectado",
+          "motion_sensitivity": "Sensibilidade de movimento",
+          "scan_interval": "Intervalo de atualização",
+          "audio_codec": "Formato de áudio da conversa 2",
+          "audio_sample_rate": "Taxa de amostragem do áudio",
+          "audio_channels": "Canais de áudio"
+        },
+        "data_description": {
+          "keep_connected": "Mantém a sessão da câmera aberta continuamente. Desativado (padrão), as miniaturas do painel usam a última imagem e não ativam a câmera a bateria. Abrir a visualização ao vivo inicia a sessão; ela é encerrada um minuto depois que o último espectador sai.",
+          "motion_sensitivity": "O quanto um quadro precisa diferir do anterior para contar como movimento, como um múltiplo da diferença que esta câmera apresenta quando nada acontece. Valores menores detectam mais e geram mais alarmes falsos.",
+          "scan_interval": "Com que frequência a conta é consultada em busca de nomes, disponibilidade e chaves locais rotacionadas das câmeras. Não afeta o vídeo, que é enviado pela própria câmera.",
+          "audio_codec": "Recebe o áudio da conversa 2 e o muxa no mesmo fluxo de vídeo ao vivo. PCM mono de 16 kHz é o perfil inicial, correspondente aos metadados do callback decodificado da AOSU. O RTP ao vivo usa o tipo dinâmico 99, então o codec transmitido ainda não foi identificado de forma independente. Não habilita áudio de retorno.",
+          "audio_sample_rate": "Taxa assumida pelo FFmpeg para o formato recebido. O callback decodificado da AOSU informa PCM mono de 16 kHz; o tipo RTP dinâmico 99 não define um mapeamento padrão de codec.",
+          "audio_channels": "Quantidade de canais assumida pelo FFmpeg para o formato bruto selecionado. O callback decodificado da AOSU informa saída mono; o mapeamento transmitido da conversa 2 ainda não foi confirmado."
+        }
+      }
+    }
+  },
+  "selector": {
+    "region": {
+      "options": {
+        "us": "Estados Unidos",
+        "eu": "Europa",
+        "cn": "China",
+        "in": "Índia",
+        "we": "Europa Ocidental"
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "motion": {
+        "name": "Movimento"
+      }
+    },
+    "sensor": {
+      "audio_records": {
+        "name": "Registros do canal de áudio"
+      }
+    }
+  },
+  "issues": {
+    "needs_power_cycle": {
+      "title": "{camera} parou de responder e precisa ser reiniciada na tomada",
+      "description": "`{camera}` está recusando toda conexão com a resposta de \"ocupada\", o que essas câmeras passam a fazer depois de uma sequência de tentativas falhas — e passam a fazer para qualquer cliente: o app da Tuya também não carrega a imagem. Nada que o Home Assistant faça resolve: tire a câmera da tomada por alguns segundos e ligue de novo. O Home Assistant já reduziu o ritmo das tentativas, e este aviso some sozinho assim que a câmera voltar a transmitir."
+    }
+  }
+}

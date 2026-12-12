@@ -1,0 +1,22 @@
+capture_audio_packets:
+  name: Capture conversation-2 audio packets
+  description: >-
+    Save up to 15 seconds of decrypted conversation-2 records and raw RTP audio
+    payloads for codec analysis. Arm this before opening the camera Live View.
+  fields:
+    device_id:
+      name: Camera device ID
+      description: The device ID shown in the integration's camera diagnostics.
+      required: true
+      selector:
+        text:
+    duration:
+      name: Capture duration
+      description: Number of seconds to capture after the first audio record.
+      default: 15
+      selector:
+        number:
+          min: 1
+          max: 15
+          step: 1
+          mode: slider

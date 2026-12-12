@@ -11,3 +11,6 @@ class TuyaIpcP2pOptionsData(TypedDict, total=False):
     scan_interval: NotRequired[int]
     keep_connected: NotRequired[bool]
     motion_sensitivity: NotRequired[float]
+    audio_codec: NotRequired[str]
+    audio_sample_rate: NotRequired[int | str]
+    audio_channels: NotRequired[int | str]

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 from homeassistant.components.camera import Camera, CameraEntityFeature
@@ -98,6 +98,14 @@ class TuyaIpcP2pCamera(TuyaIpcP2pEntity, Camera):
         return self.camera_stream.streaming
 
     @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Expose stream activity for the companion panel's live indicator."""
+        return {
+            **super().extra_state_attributes,
+            "is_streaming": self.is_streaming,
+        }
+
+    @property
     def is_on(self) -> bool:
         """Whether the camera is enabled; it has no power control of its own."""
         return True
@@ -153,7 +161,7 @@ class TuyaIpcP2pCamera(TuyaIpcP2pEntity, Camera):
                 await response.write((_PART_HEADER % len(frame)).encode())
                 await response.write(frame)
                 await response.write(b"\r\n")
-        except TimeoutError, ConnectionError:
+        except (TimeoutError, ConnectionError):
             LOGGER.debug("An MJPEG viewer of %s went away", self._device_id)
         except asyncio.CancelledError:
             raise

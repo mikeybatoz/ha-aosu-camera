@@ -1,0 +1,129 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Tuya / AOSU linked account (experimental)",
+        "description": "Experimental AOSU path: signs in to AOSU, reads the linked Tuya account, then establishes a Tuya IPC P2P camera session. Live playback was verified with one AOSU V8P; other models and accounts may differ.",
+        "data": {
+          "login_with_uid": "Try AOSU linked login (experimental)",
+          "account": "AOSU email (or Tuya email when unchecked)",
+          "password": "Password",
+          "country_code": "Country calling code",
+          "region": "Region",
+          "client_identity_json": "AOSU device identity handoff (optional)"
+        },
+        "data_description": {
+          "login_with_uid": "Enable this for an AOSU account. Live playback was verified with one AOSU V8P; this compatibility path remains experimental.",
+          "country_code": "Enter 1 for the United States. +1 is also accepted; do not use a dash. Enter 55 for Brazil.",
+          "region": "Enter the Tuya region code, such as us. AOSU linked login currently supports us.",
+          "client_identity_json": "Paste the AOSU device identity handoff JSON. It contains a stable device fingerprint, so keep it private. It does not contain session tokens."
+        }
+      },
+      "cameras": {
+        "title": "Choose cameras",
+        "description": "Choose which cameras from this account to add to Home Assistant. All discovered compatible cameras are selected by default. The device ID is shown beside each camera name to distinguish devices with similar names.",
+        "data": {
+          "camera_ids": "Cameras to add"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sign in again",
+        "description": "The Tuya cloud rejected the stored credentials. The cameras already configured are kept.",
+        "data": {
+          "login_with_uid": "Try AOSU linked login (experimental)",
+          "account": "AOSU email (or Tuya email when unchecked)",
+          "password": "Password",
+          "country_code": "Country calling code",
+          "region": "Region",
+          "client_identity_json": "AOSU device identity handoff (optional)"
+        }
+      },
+      "reconfigure": {
+        "title": "Tuya account",
+        "description": "Update the account and refresh the list of cameras it exposes.",
+        "data": {
+          "login_with_uid": "Try AOSU linked login (experimental)",
+          "account": "AOSU email (or Tuya email when unchecked)",
+          "password": "Password",
+          "country_code": "Country calling code",
+          "region": "Region",
+          "client_identity_json": "AOSU device identity handoff (optional)"
+        }
+      }
+    },
+    "error": {
+      "client_identity": "The AOSU identity handoff is not valid. Paste the complete handoff JSON from this app/device, or leave it blank.",
+      "no_camera_selected": "Select at least one camera to continue.",
+      "camera_selection_invalid": "Only cameras discovered for this account can be selected.",
+      "auth": "The account, password, country code or region is wrong.",
+      "aosu_connection": "Could not reach the AOSU login service. Check the connection and try again.",
+      "aosu_config": "AOSU linked login currently supports the US region and a numeric calling code, such as 1. Check these settings.",
+      "aosu_auth": "AOSU rejected the first-stage sign-in. Check the AOSU account, password, country code and region.",
+      "aosu_linkage": "AOSU sign-in succeeded, but its response did not provide a linked Tuya username for this account.",
+      "linked_token": "AOSU sign-in succeeded, but Tuya did not issue a linked UID login token. The AOSU/Tuya app identity and region compatibility is still experimental.",
+      "linked_auth": "AOSU sign-in and Tuya token retrieval succeeded, but Tuya rejected the final linked UID login. The AOSU app passes the same password to this step; this error can still indicate an app identity, signature or provisioning mismatch. Do not change your AOSU password based on this error alone.",
+      "linked_auth_passwd_wrong": "AOSU sign-in and Tuya token retrieval succeeded, but Tuya returned USER_PASSWD_WRONG for the final linked UID request. This code does not tell us whether the linked UID password provisioning or the AOSU-specific request profile caused the rejection. Do not change your AOSU password based on this error alone.",
+      "connection": "Could not reach the Tuya cloud.",
+      "no_cameras": "No device on this account answers the IPC config API, so there is nothing to stream.",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "already_configured": "This account is already configured.",
+      "reauth_successful": "Re-authentication was successful.",
+      "reconfigure_successful": "The account was updated.",
+      "unique_id_mismatch": "The credentials belong to a different account."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options",
+        "data": {
+          "keep_connected": "Keep connected",
+          "motion_sensitivity": "Motion sensitivity",
+          "scan_interval": "Scan interval",
+          "audio_codec": "Conversation-2 audio format",
+          "audio_sample_rate": "Audio sample rate",
+          "audio_channels": "Audio channels"
+        },
+        "data_description": {
+          "keep_connected": "Keep the camera session open continuously. When off (default), dashboard thumbnails use the cached frame and do not wake the battery camera. Opening live view starts the session; it is released one minute after the last live viewer leaves.",
+          "motion_sensitivity": "How much a frame has to differ from the one before it to count as motion, as a multiple of the difference this camera shows when nothing is happening. Lower catches more and reports more false alarms.",
+          "scan_interval": "How often the account is polled for camera names, availability and rotated local keys. It does not affect the video, which is pushed.",
+          "audio_codec": "Receive audio from conversation 2 and mux it into the same live video stream. PCM 16 kHz mono is the initial profile, matching the AOSU decoded callback metadata. The live RTP payload uses dynamic type 99, so its wire codec is not independently identified yet. This does not enable talkback.",
+          "audio_sample_rate": "Sample rate FFmpeg assumes for the selected receive format. AOSU's decoded callback reports 16 kHz mono PCM; dynamic RTP type 99 does not encode a standard codec mapping.",
+          "audio_channels": "Channel count FFmpeg assumes for the selected raw format. AOSU's decoded callback reports mono output; the live conversation-2 wire mapping remains unconfirmed."
+        }
+      }
+    }
+  },
+  "selector": {
+    "region": {
+      "options": {
+        "us": "United States",
+        "eu": "Europe",
+        "cn": "China",
+        "in": "India",
+        "we": "Western Europe"
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "motion": {
+        "name": "Motion"
+      }
+    },
+    "sensor": {
+      "audio_records": {
+        "name": "Audio channel records"
+      }
+    }
+  },
+  "issues": {
+    "needs_power_cycle": {
+      "title": "{camera} has stopped answering and needs to be power cycled",
+      "description": "`{camera}` is turning down every connection with its \"busy\" reply, which these cameras do after a run of failed attempts and keep doing for every client — the Tuya app cannot load the picture either. Nothing Home Assistant can do clears it: unplug the camera for a few seconds and plug it back in. Home Assistant is now retrying it slowly, and this notice disappears on its own once the camera streams again."
+    }
+  }
+}

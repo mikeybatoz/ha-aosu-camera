@@ -9,14 +9,25 @@ from typing import TYPE_CHECKING
 
 from .const import LOGGER
 from .exceptions import TuyaIpcP2pDeviceBusyError
+from .audio import (
+    AudioPacketMetadata,
+    AudioFrameCapture,
+    AudioRecordLayoutProbe,
+    AudioRtpPacket,
+    AvAudioStreamParser,
+    parse_audio_conversation_record,
+    parse_audio_rtp_packet,
+)
 from .hevc_jpeg_decoder import HevcJpegDecoder
 from .motion_detector import DEFAULT_SENSITIVITY, MotionDetector
 from .stream_session import StreamSession
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable
+    from pathlib import Path
 
     from .client import TuyaIpcP2pClient
+    from .stream_session import ControlReplySummary
 
 DEFAULT_RETRY_MIN_SECONDS = 3.0
 DEFAULT_RETRY_MAX_SECONDS = 60.0
@@ -37,6 +48,7 @@ DEFAULT_STALL_TIMEOUT_SECONDS = 60.0
 
 _STALL_CHECK_INTERVAL_SECONDS = 5.0
 _SUBSCRIBER_QUEUE_SIZE = 2
+_AUDIO_SUBSCRIBER_QUEUE_SIZE = 128
 
 
 class CameraStream:
@@ -78,6 +90,22 @@ class CameraStream:
         self._busy_refusals = 0
         self._motion = MotionDetector(self._on_motion, motion_sensitivity)
         self._subscribers: set[asyncio.Queue[bytes]] = set()
+        self._audio_subscribers: set[asyncio.Queue[bytes]] = set()
+        self._audio_packet_subscribers: set[asyncio.Queue[AudioRtpPacket]] = set()
+        self._audio_parser = AvAudioStreamParser()
+        self._audio_layout_probe = AudioRecordLayoutProbe()
+        self._audio_rtp_packet_count = 0
+        self._audio_empty_rtp_packet_count = 0
+        self._audio_payload_type_counts: dict[int, int] = {}
+        self._audio_record_prefix_hex: str | None = None
+        self._last_audio_packet_metadata: AudioPacketMetadata | None = None
+        self._last_audio_sequence: int | None = None
+        self._audio_sequence_gaps = 0
+        self._audio_parser_rejected_packets = 0
+        self._audio_capture: AudioFrameCapture | None = None
+        self._audio_capture_task: asyncio.Task[None] | None = None
+        self._last_audio_record_at = 0.0
+        self._last_audio_state_notify = 0.0
         self._external_viewers = 0
         self._state_listeners: list[Callable[[], None]] = []
         self._last_frame: bytes | None = None
@@ -182,6 +210,81 @@ class CameraStream:
         return self._session.media_decrypt_failures if self._session is not None else 0
 
     @property
+    def audio_record_count(self) -> int:
+        """Return decrypted conversation-2 records in the current session."""
+        return self._session.audio_record_count if self._session is not None else 0
+
+    @property
+    def audio_decrypt_failures(self) -> int:
+        """Return conversation-2 messages that failed decryption in this session."""
+        return self._session.audio_decrypt_failures if self._session is not None else 0
+
+    @property
+    def audio_record_bytes(self) -> int:
+        """Return decrypted conversation-2 bytes in the current session."""
+        return self._session.audio_record_bytes if self._session is not None else 0
+
+    @property
+    def audio_record_sizes(self) -> tuple[int, ...]:
+        """Return recent audio record sizes, never the audio payload itself."""
+        return self._session.audio_record_sizes if self._session is not None else ()
+
+    @property
+    def audio_rtp_packet_count(self) -> int:
+        """Return complete RTP audio packets recognized after AV reassembly."""
+        return self._audio_rtp_packet_count
+
+    @property
+    def audio_empty_rtp_packet_count(self) -> int:
+        """Return valid RTP headers that carried no media payload."""
+        return self._audio_empty_rtp_packet_count
+
+    @property
+    def audio_payload_type_counts(self) -> dict[int, int]:
+        """Return RTP payload-type counts without exposing audio samples."""
+        return dict(self._audio_payload_type_counts)
+
+    @property
+    def audio_record_prefix_hex(self) -> str | None:
+        """Return the first observed opaque conversation-2 prefix for analysis."""
+        return self._audio_record_prefix_hex
+
+    @property
+    def last_audio_packet_metadata(self) -> AudioPacketMetadata | None:
+        """Return RTP timing and size metadata without retaining the audio payload."""
+        return self._last_audio_packet_metadata
+
+    @property
+    def audio_sequence_gaps(self) -> int:
+        """Return forward RTP sequence gaps observed on conversation 2."""
+        return self._audio_sequence_gaps
+
+    @property
+    def audio_packets_recent(self) -> bool:
+        """Report whether conversation-2 records arrived within the last two seconds."""
+        return bool(
+            self._last_audio_record_at
+            and time.monotonic() - self._last_audio_record_at <= 2
+        )
+
+    @property
+    def control_reply_metadata(self) -> list[ControlReplySummary]:
+        """Return recent channel-0 replies with only whitelisted audio fields."""
+        if self._session is None:
+            return []
+        return list(self._session.control_reply_summaries)
+
+    @property
+    def audio_parser_rejected_packets(self) -> int:
+        """Return malformed AV records or non-RTP audio packets rejected."""
+        return self._audio_parser_rejected_packets + self._audio_parser.rejected_records
+
+    @property
+    def last_audio_record_at(self) -> float:
+        """Return the monotonic arrival time of the latest audio record."""
+        return self._last_audio_record_at
+
+    @property
     def control_record_count(self) -> int:
         """Return control messages received in the current session."""
         return self._session.control_record_count if self._session is not None else 0
@@ -274,6 +377,16 @@ class CameraStream:
 
     async def async_stop(self) -> None:
         """Stop supervising and release the camera."""
+        capture = self._audio_capture
+        if capture is not None:
+            capture.close()
+            self._audio_capture = None
+        capture_task = self._audio_capture_task
+        if capture_task is not None:
+            capture_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await capture_task
+            self._audio_capture_task = None
         if self._supervisor_task is None:
             return
         self._stop_requested.set()
@@ -300,6 +413,48 @@ class CameraStream:
         self._motion.reset()
         self._notify_state()
 
+    def arm_audio_capture(
+        self, output_dir: Path, duration_seconds: int = 15
+    ) -> tuple[Path, Path, Path]:
+        """Arm a bounded capture of the next decrypted conversation-2 records."""
+        if not 1 <= duration_seconds <= 15:
+            raise ValueError("Audio capture duration must be between 1 and 15 seconds")
+        if self._audio_capture is not None:
+            raise RuntimeError("An audio capture is already armed")
+        capture = AudioFrameCapture(output_dir, self._device_id, duration_seconds)
+        self._audio_capture = capture
+        self._audio_capture_task = asyncio.create_task(
+            self._async_finish_audio_capture(capture)
+        )
+        return capture.paths
+
+    async def _async_finish_audio_capture(self, capture: AudioFrameCapture) -> None:
+        """Close a capture after 15 seconds of records or 120 seconds waiting."""
+        try:
+            await asyncio.wait_for(
+                capture.first_record.wait(), timeout=capture.ARM_TIMEOUT_SECONDS
+            )
+            await asyncio.sleep(capture.duration_seconds)
+        except TimeoutError:
+            LOGGER.warning(
+                "Conversation-2 audio capture for %s expired before any records",
+                self._device_id,
+            )
+        finally:
+            capture.close()
+            if self._audio_capture is capture:
+                self._audio_capture = None
+            if self._audio_capture_task is asyncio.current_task():
+                self._audio_capture_task = None
+            LOGGER.info(
+                "Conversation-2 audio capture finished for %s: %s records, "
+                "%s RTP payload bytes; files: %s",
+                self._device_id,
+                capture.record_count,
+                capture.payload_bytes,
+                ", ".join(str(path) for path in capture.paths),
+            )
+
     async def async_wait_for_frame(self, timeout_seconds: float) -> bytes | None:
         """Wait for the first frame of a cold session, and return it if it arrives."""
         if self._last_frame is not None:
@@ -325,6 +480,53 @@ class CameraStream:
                 yield await queue.get()
         finally:
             self._subscribers.discard(queue)
+
+    async def async_audio_records(self) -> AsyncIterator[bytes]:
+        """Yield complete decrypted conversation-2 records for diagnostics."""
+        queue, release = self.subscribe_audio_records()
+        try:
+            while True:
+                yield await queue.get()
+        finally:
+            release()
+
+    def subscribe_audio_records(
+        self,
+    ) -> tuple[asyncio.Queue[bytes], Callable[[], None]]:
+        """Subscribe to decrypted conversation-2 records for diagnostics."""
+        queue: asyncio.Queue[bytes] = asyncio.Queue(
+            maxsize=_AUDIO_SUBSCRIBER_QUEUE_SIZE
+        )
+        self._audio_subscribers.add(queue)
+        released = False
+
+        def release() -> None:
+            nonlocal released
+            if released:
+                return
+            released = True
+            self._audio_subscribers.discard(queue)
+
+        return queue, release
+
+    def subscribe_audio_packets(
+        self,
+    ) -> tuple[asyncio.Queue[AudioRtpPacket], Callable[[], None]]:
+        """Subscribe to parsed RTP packets from conversation 2."""
+        queue: asyncio.Queue[AudioRtpPacket] = asyncio.Queue(
+            maxsize=_AUDIO_SUBSCRIBER_QUEUE_SIZE
+        )
+        self._audio_packet_subscribers.add(queue)
+        released = False
+
+        def release() -> None:
+            nonlocal released
+            if released:
+                return
+            released = True
+            self._audio_packet_subscribers.discard(queue)
+
+        return queue, release
 
     async def _async_supervise(self) -> None:
         """Run one session after another, backing off between failures."""
@@ -392,6 +594,19 @@ class CameraStream:
 
     async def _async_run_one_session(self) -> bool:
         """Fetch a fresh config, run one session, and report whether it streamed."""
+        self._audio_parser.reset()
+        self._audio_parser.rejected_records = 0
+        self._audio_layout_probe.reset()
+        self._audio_rtp_packet_count = 0
+        self._audio_empty_rtp_packet_count = 0
+        self._audio_payload_type_counts.clear()
+        self._audio_record_prefix_hex = None
+        self._last_audio_packet_metadata = None
+        self._last_audio_sequence = None
+        self._audio_sequence_gaps = 0
+        self._audio_parser_rejected_packets = 0
+        self._last_audio_record_at = 0.0
+        self._last_audio_state_notify = 0.0
         self._stage = "fetching_stream_config"
         config = await self._client.async_stream_config(
             self._device_id, self._local_key
@@ -411,6 +626,7 @@ class CameraStream:
                 if self._client.aosu_linked
                 else None
             ),
+            on_audio_record=self._on_audio_record,
         )
         self._session = session
         try:
@@ -484,6 +700,83 @@ class CameraStream:
         if decoder is not None:
             decoder.submit(access_unit)
 
+    def _on_audio_record(self, record: bytes) -> None:
+        """Track decrypted audio bytes and publish only complete parsed RTP."""
+        self._last_audio_record_at = time.monotonic()
+        layout = self._audio_layout_probe.observe(record)
+        if layout is not None:
+            LOGGER.info(
+                "Conversation-2 framing sample for %s (metadata only): %s",
+                self._device_id,
+                layout,
+            )
+        for record_queue in self._audio_subscribers:
+            if record_queue.full():
+                with contextlib.suppress(asyncio.QueueEmpty):
+                    record_queue.get_nowait()
+            with contextlib.suppress(asyncio.QueueFull):
+                record_queue.put_nowait(record)
+
+        # Captures show decrypted conv-2 records as a 32-byte prefix, a
+        # little-endian RTP length, then exactly one RTP packet. Prefer this
+        # observed wrapper; retain the SDK AV-stream parser for other layouts.
+        packet = parse_audio_conversation_record(record)
+        packets = [packet] if packet is not None else []
+        if packet is not None and self._audio_record_prefix_hex is None:
+            self._audio_record_prefix_hex = packet.record_prefix.hex()
+        packet_bytes_list = self._audio_parser.feed(record) if packet is None else []
+        for packet_bytes in packet_bytes_list:
+            packet = parse_audio_rtp_packet(packet_bytes)
+            if packet is None:
+                self._audio_parser_rejected_packets += 1
+                continue
+            packets.append(packet)
+
+        capture = self._audio_capture
+        if capture is not None:
+            capture.write(record, packets)
+
+        for packet in packets:
+            if self._last_audio_sequence is not None:
+                sequence_delta = (packet.sequence - self._last_audio_sequence) & 0xFFFF
+                if 1 < sequence_delta < 0x8000:
+                    self._audio_sequence_gaps += sequence_delta - 1
+                if 0 < sequence_delta < 0x8000:
+                    self._last_audio_sequence = packet.sequence
+            else:
+                self._last_audio_sequence = packet.sequence
+            self._last_audio_packet_metadata = {
+                "payload_type": packet.payload_type,
+                "sequence": packet.sequence,
+                "timestamp": packet.timestamp,
+                "ssrc": packet.ssrc,
+                "marker": packet.marker,
+                "payload_bytes": len(packet.payload),
+            }
+            self._audio_rtp_packet_count += 1
+            payload_type_count = (
+                self._audio_payload_type_counts.get(packet.payload_type, 0) + 1
+            )
+            self._audio_payload_type_counts[packet.payload_type] = payload_type_count
+            if payload_type_count == 1:
+                LOGGER.info(
+                    "Received RTP audio payload type %d (%d payload bytes)",
+                    packet.payload_type,
+                    len(packet.payload),
+                )
+            if not packet.payload:
+                self._audio_empty_rtp_packet_count += 1
+                continue
+            for packet_queue in self._audio_packet_subscribers:
+                if packet_queue.full():
+                    with contextlib.suppress(asyncio.QueueEmpty):
+                        packet_queue.get_nowait()
+                with contextlib.suppress(asyncio.QueueFull):
+                    packet_queue.put_nowait(packet)
+        if self._last_audio_record_at - self._last_audio_state_notify >= 1.0:
+            self._last_audio_state_notify = self._last_audio_record_at
+            self._notify_state()
+
     def _on_motion(self, detected: bool) -> None:
         """Publish a motion change."""
         LOGGER.debug(
@@ -503,4 +796,5 @@ class CameraStream:
         """Stop the stream and drop every subscriber."""
         await self.async_stop()
         self._subscribers.clear()
+        self._audio_subscribers.clear()
         self._state_listeners.clear()

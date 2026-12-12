@@ -11,14 +11,16 @@
   "config_flow": true,
   "dependencies": [
     "camera",
-    "ffmpeg"
+    "ffmpeg",
+    "panel_custom"
   ],
   "documentation": "https://github.com/roquerodrigo/ha-tuya-ipc-p2p",
   "integration_type": "hub",
   "iot_class": "cloud_push",
   "issue_tracker": "https://github.com/roquerodrigo/ha-tuya-ipc-p2p/issues",
   "requirements": [
-    "aiomqtt>=2.0"
+    "aiomqtt>=2.0",
+    "cryptography>=44.0"
   ],
-  "version": "1.2.5"
+  "version": "1.4.0"
 }

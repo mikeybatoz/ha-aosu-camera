@@ -26,6 +26,8 @@ Tuya can change at any time.
   automatically when you sign in.
 - Get a motion sensor for each camera, even though these cameras report no
   motion of their own. Use it in automations, or to let HomeKit record.
+- Receive conversation-2 audio in the same live video stream, with a per-camera
+  diagnostic sensor showing packet activity and the selected decode profile.
 - Add the cameras to HomeKit through the HomeKit Bridge, and play them in any
   dashboard card that uses Home Assistant's video stream.
 - Choose between instant video and sharing the camera with the Tuya app.
@@ -158,6 +160,9 @@ Open the integration and select **Configure**. Changes apply right away.
 | Keep connected     | Off     | On or off                 | Off leaves battery cameras asleep until you open live view. Dashboard thumbnails use the cached frame and do not wake the camera. On keeps the session open continuously. |
 | Motion sensitivity | 6       | 1 to 60, in steps of 0.5  | How much a frame has to stand out from a quiet scene to count as motion. Lower catches more and gives more false alarms. |
 | Scan interval      | 300 s   | 60 s or more              | How often the account is checked for camera names, online state and new keys. It does not affect the video. |
+| Live audio format | PCM s16le | PCM s16le, G.711 μ-law, G.711 A-law, AAC, or video-only | Receive conversation-2 audio and mux it into the same live stream. PCM 16 kHz mono is the starting profile, matching decoded AOSU callback metadata; live RTP payload type 99 is dynamic, so its wire codec remains unconfirmed. |
+| Audio sample rate  | 16000 Hz | AAC rates from 7350 to 96000 Hz | Input rate FFmpeg assumes. The app's decoded callback reports 16 kHz mono PCM. |
+| Audio channels     | 1       | 1 or 2                     | Input channel count FFmpeg assumes; the app's decoded callback reports mono. |
 
 These cameras accept one connection at a time. With **Keep connected** off,
 dashboard thumbnails do not start a session. Use a Picture Entity card with
@@ -175,11 +180,111 @@ Each camera becomes a device with the name it has in the Tuya app.
 |-------------|---------------|------------------------|-------|
 | Camera name | Camera        | Live video, snapshots  | Also offers a video stream for HomeKit and dashboard cards |
 | Motion      | Binary sensor | Detected or Clear      | Stays on for 12 seconds after the last movement. Unavailable while the camera is not connected. |
+| Audio channel records | Sensor | Decrypted conversation-2 record count for the active session | Diagnostic only; includes RTP payload-type counts and framing/decrypt counters, never audio payload bytes. |
 
-Both entities are unavailable while the Tuya account reports the camera as
-offline.
+Camera and motion entities are unavailable while the Tuya account reports the
+camera as offline. The audio diagnostic sensor follows account availability
+and reports per-session counters.
 
-## Home Assistant dashboard
+## AOSU Camera Suite app and panel
+
+The repository includes a Home Assistant App that installs the integration
+source on a fresh Home Assistant system. Add this repository to the Home
+Assistant Apps store and install **AOSU Camera Suite**. Home Assistant builds
+the small app image locally from the bundled Dockerfile; users do not need a
+separate container registry or image package. Open its web UI and restart
+Home Assistant Core once if the app copied new integration files.
+Then add **Tuya IPC P2P** from **Settings → Devices & services**, sign in with
+the camera owner's AOSU-linked account, and select the cameras. Open **AOSU
+Camera** from the sidebar for the app-style camera panel. The app installation
+bundles the camera integration and panel; first-time account login remains in
+Home Assistant's native config flow.
+
+The app installs the integration if it is missing. If it finds an older
+version, it makes a timestamped copy under config/backups/aosu_camera_suite
+before upgrading. Same-version, newer, or unversioned installations are left
+untouched.
+
+The panel uses the same Home Assistant camera entity and the integration's
+existing supervised session. It does not create another P2P client or a second
+camera entity. The live page follows the AOSU-style dark blue layout, camera
+selector, live view, events, talk and settings sections. Event activity is the
+integration's frame-change motion estimate, not a doorbell-press event.
+
+The current client receives audio in the same camera session but does not
+implement microphone-to-camera talkback or face recognition. The talk control
+therefore remains disabled and identity/event data is not fabricated. See
+[aosu_camera_app/DOCS.md](aosu_camera_app/DOCS.md) for app installation and
+current capability limits.
+
+### Live audio
+
+Each configured camera has a diagnostic **Audio channel records** sensor. The
+entity shows how many decrypted conversation-2 records arrived in the current
+session, the byte count, recent record lengths, decryption failures, recognized
+RTP packet count, empty-payload RTP headers, payload-type counts and standard
+codec interpretations, parser rejections, and time since the last record. It
+never publishes audio payload bytes as entity attributes. Open
+the camera entity to start the same session as video and watch those counters;
+it does not create a second camera connection.
+
+The selected live audio format is fed into a second input of the same FFmpeg
+process that encodes camera video. FFmpeg muxes it as AAC into the same MPEG-TS
+stream Home Assistant already consumes; the integration does not open another
+camera session. Conversation records are reassembled into AV stream records,
+RTP headers are parsed, and audio payloads are handed to the configured decoder.
+The diagnostic sensor now also reports the first opaque 32-byte record prefix,
+recent channel-0 reply headers and audio-related JSON fields, last RTP metadata,
+and sequence gaps. It does not retain audio samples or arbitrary control
+payloads; these fields are for identifying negotiation and framing.
+The [TuyaOpen P2P docs](https://docs.tuyaopen.ai/docs/tuyaopen-core/p2p-api)
+assign logical channel 2 to audio and say its audio-frame API carries codec,
+sample rate, bit depth, and channel count. The current AOSU session already
+delivers decrypted conversation-2 records alongside live video; the host
+integration parses those records and feeds the audio into the same viewer
+pipeline. The observed RTP payload type is dynamic (`99`), so its codec mapping
+is still unknown. Tuya's [`setMute` and `startAudioTalk` APIs](https://developer.tuya.com/en/docs/app-development/avfunction?id=Ka6nuvucjujar)
+are distinct: `setMute` controls preview sound, while `startAudioTalk` is the
+phone-microphone-to-camera path. This receive-only implementation does not
+perform talkback.
+The Tuya docs' [`Audio data` section](https://developer.tuya.com/en/docs/app-development/avfunction?id=Ka6nuvucjujar#title-23-Audio%20data)
+describes `receiveSpeakerEchoData` as microphone PCM collected by the app after
+echo cancellation, then optionally sent back to the camera with
+`sendAudioTalkData`; it does not document the camera-to-app audio payload.
+Malformed records and non-RTP packets are dropped. The APK's native RTP
+dispatcher contains AAC, PCM, G.711 μ-law and G.711 A-law unpackers, selected
+from the RTP payload type. AOSU starts preview with PCM output, and the Java
+callback reports 16 kHz mono, 16-bit output in 320-byte buffers (10 ms). That
+is decoded callback output, not proof of the wire codec. The APK's Java enum
+labels callback types as PCM `129`, G.711 μ-law `133`, and G.711 A-law `134`;
+those values are callback metadata, not RTP payload-type assignments. The
+negotiated RTP map and an audio-start control result are still unverified, so
+the wire codec and enable sequence remain unresolved. The current live capture
+reports dynamic RTP payload type 99, which does not identify its codec. PCM
+16 kHz mono is enabled as the first decode profile because it matches AOSU's
+decoded callback output; that is a testable profile, not proof that the wire
+payload is PCM. The options also allow G.711, AAC, or video-only mode. Standard
+RTP types 0 and 8 identify PCMU/PCMA; types 10 and 11 identify L16, as assigned
+by [RFC 3551](https://www.rfc-editor.org/rfc/rfc3551.html).
+Known codec/rate mismatches are skipped. Empty RTP packets still contribute
+their payload type to the sensor because the header can identify a static codec;
+they are never sent to FFmpeg as audio. Dynamic payload types (96–127) do not
+identify a codec by themselves, so their mapping must come from negotiated
+session metadata or another confirmed capability field. Tuya's
+[intercom format rule](https://support.tuya.com/en/help/_detail/Keq7as484quc1)
+is specifically for app-to-camera audio (8 kHz G.711U or 16 kHz PCM); it does
+not identify the camera-to-app wire codec. The APK's AAC unpacker skips four
+bytes after the fixed RTP header and wraps the remaining access unit in ADTS;
+the AAC profile mirrors that transformation. FFmpeg converts accepted audio to
+AAC in the same MPEG-TS stream as video. For PCM, 16 kHz mono is the starting
+profile from the app callback. This feature is receive-only; it does not
+implement talkback. A still image or MJPEG preview has no audio track; play the
+Home Assistant live video stream to hear the muxed audio. Check the diagnostic
+sensor's RTP payload-type counts and Home Assistant's FFmpeg logs if the
+selected profile does not decode cleanly. These options apply to every camera
+under that account entry.
+
+## Optional: add a camera to your Home Assistant dashboard
 
 Add a standard **Picture Entity** card and select the camera entity created by
 this integration. For example, if Home Assistant assigned the entity ID
@@ -221,8 +326,17 @@ RTP payload type 95, and reassembles HEVC (H.265) NAL units into Annex-B access
 units. Its ffmpeg decodes those access units to JPEG for snapshots and motion
 detection. For HomeKit and players that need H.264 video, Home Assistant then
 encodes the JPEG frames with ffmpeg only while something is watching; that
-local stream is served on loopback. The current parser handles video; audio
-has not yet been added to the published stream.
+local stream is served on loopback. When live audio is enabled, decrypted KCP
+conversation-2 records pass through the APK-derived AV record and RTP parsers.
+Parsed RTP audio payloads are sent to a second input in the same per-viewer
+FFmpeg process using the selected PCM/G.711/AAC interpretation, then muxed as
+AAC alongside video. The AAC path removes
+the four-byte prefix and prepends an ADTS header in the same way as the APK's
+native unpacker. The parser has synthetic-
+vector coverage, but the saved capture does not contain a verified decrypted
+audio vector or negotiated RTP codec map, so live audio playback still needs
+listening confirmation. The initial PCM profile matches AOSU's decoded callback
+metadata but does not by itself prove the wire codec.
 
 When the connection drops, Home Assistant reconnects on its own, waiting a
 little longer after each failed attempt.

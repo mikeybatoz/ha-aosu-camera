@@ -25,6 +25,7 @@ async def test_setup_entry_loads_successfully(hass, setup_integration):
 async def test_setup_entry_creates_one_entity_per_platform(hass, setup_integration):
     assert len(hass.states.async_all("camera")) == 1
     assert len(hass.states.async_all("binary_sensor")) == 1
+    assert len(hass.states.async_all("sensor")) == 1
 
 
 async def test_setup_entry_builds_one_stream_per_camera(

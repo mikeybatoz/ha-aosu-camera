@@ -81,12 +81,18 @@
         "data": {
           "keep_connected": "Keep connected",
           "motion_sensitivity": "Motion sensitivity",
-          "scan_interval": "Scan interval"
+          "scan_interval": "Scan interval",
+          "audio_codec": "Conversation-2 audio format",
+          "audio_sample_rate": "Audio sample rate",
+          "audio_channels": "Audio channels"
         },
         "data_description": {
           "keep_connected": "Keep the camera session open continuously. When off (default), dashboard thumbnails use the cached frame and do not wake the battery camera. Opening live view starts the session; it is released one minute after the last live viewer leaves.",
           "motion_sensitivity": "How much a frame has to differ from the one before it to count as motion, as a multiple of the difference this camera shows when nothing is happening. Lower catches more and reports more false alarms.",
-          "scan_interval": "How often the account is polled for camera names, availability and rotated local keys. It does not affect the video, which is pushed."
+          "scan_interval": "How often the account is polled for camera names, availability and rotated local keys. It does not affect the video, which is pushed.",
+          "audio_codec": "Receive audio from conversation 2 and mux it into the same live video stream. PCM 16 kHz mono is the initial profile, matching the AOSU decoded callback metadata. The live RTP payload uses dynamic type 99, so its wire codec is not independently identified yet. This does not enable talkback.",
+          "audio_sample_rate": "Sample rate FFmpeg assumes for the selected receive format. AOSU's decoded callback reports 16 kHz mono PCM; dynamic RTP type 99 does not encode a standard codec mapping.",
+          "audio_channels": "Channel count FFmpeg assumes for the selected raw format. AOSU's decoded callback reports mono output; the live conversation-2 wire mapping remains unconfirmed."
         }
       }
     }
@@ -106,6 +112,11 @@
     "binary_sensor": {
       "motion": {
         "name": "Motion"
+      }
+    },
+    "sensor": {
+      "audio_records": {
+        "name": "Audio channel records"
       }
     }
   },

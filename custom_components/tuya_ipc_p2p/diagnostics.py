@@ -56,6 +56,21 @@ async def async_get_config_entry_diagnostics(
             "last_error_type": stream.last_error_type,
             "media_records": stream.media_record_count,
             "media_decrypt_failures": stream.media_decrypt_failures,
+            "audio_records": stream.audio_record_count,
+            "audio_decrypt_failures": stream.audio_decrypt_failures,
+            "audio_record_bytes": stream.audio_record_bytes,
+            "audio_rtp_packets": stream.audio_rtp_packet_count,
+            "audio_empty_rtp_packets": stream.audio_empty_rtp_packet_count,
+            "audio_rtp_payload_types": {
+                str(payload_type): count
+                for payload_type, count in stream.audio_payload_type_counts.items()
+            },
+            "audio_record_prefix_hex": stream.audio_record_prefix_hex,
+            "audio_last_packet_metadata": stream.last_audio_packet_metadata,
+            "audio_sequence_gaps": stream.audio_sequence_gaps,
+            "audio_packets_recent": stream.audio_packets_recent,
+            "audio_control_reply_metadata": stream.control_reply_metadata,
+            "audio_parser_rejected_packets": stream.audio_parser_rejected_packets,
             "control_records": stream.control_record_count,
             "media_packets": stream.media_packet_count,
             "access_units": stream.access_unit_count,

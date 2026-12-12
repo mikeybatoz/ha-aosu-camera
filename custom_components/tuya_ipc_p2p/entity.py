@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -36,6 +36,13 @@ class TuyaIpcP2pEntity(CoordinatorEntity[TuyaIpcP2pDataUpdateCoordinator]):
     def device_id(self) -> str:
         """The Tuya device id this entity belongs to."""
         return self._device_id
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Expose the camera identifier shared by its entities."""
+        return {
+            "device_id": self._device_id,
+        }
 
     @property
     def camera_state(self) -> TuyaIpcP2pCameraState | None:
