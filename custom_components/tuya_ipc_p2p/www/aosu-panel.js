@@ -10,11 +10,11 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
     this._selected = "";
     this._tab = "live";
     this._signature = "";
-    this._card = undefined;
     this._generation = 0;
     this._motionStates = new Map();
     this._events = [];
-    this._helpers = undefined;
+    this._previewTimer = undefined;
+    this._previewImageUrl = undefined;
     this.shadowRoot.addEventListener("click", (event) => this._onClick(event));
   }
 
@@ -27,7 +27,8 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
 
   disconnectedCallback() {
     this._generation += 1;
-    this._card = undefined;
+    clearInterval(this._previewTimer);
+    this._previewTimer = undefined;
   }
 
   _cameras() {
@@ -97,7 +98,11 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
         .live-dot.on { background:#54d6a1;box-shadow:0 0 9px #54d6a188; }
         .viewer { width:100%;aspect-ratio:16/9;min-height:210px;overflow:hidden;display:grid;
           place-items:center;background:#101820;border-radius:13px;box-shadow:0 10px 28px #111c2580; }
-        .mount,.mount hui-picture-entity-card { width:100%;height:100%;display:block; }
+        .mount,.preview-button { width:100%;height:100%;display:block; }
+        .preview-button { position:relative;padding:0;border:0;background:#101820;color:inherit; }
+        .preview-img { width:100%;height:100%;display:block;object-fit:contain; }
+        .preview-hint { position:absolute;right:14px;bottom:14px;padding:8px 12px;
+          border-radius:18px;background:#14232dcc;color:white;font-size:12px; }
         .empty,.fallback { min-height:220px;display:flex;align-items:center;justify-content:center;
           flex-direction:column;gap:12px;padding:28px;color:#d0dbe2;text-align:center;line-height:1.5; }
         .primary { border:0;border-radius:24px;background:#d9edf8;color:#172d3c;padding:11px 20px;font-weight:600; }
@@ -200,29 +205,40 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
     this._mountCamera(this._selected);
   }
 
-  async _mountCamera(entityId) {
+  _mountCamera(entityId) {
     const mount = this.shadowRoot.querySelector(".mount");
     const generation = ++this._generation;
     if (!mount || !entityId) return;
-    mount.innerHTML = '<div class="fallback">Starting Live View…</div>';
-    try {
-      this._helpers ??= window.loadCardHelpers();
-      const helpers = await this._helpers;
-      const card = await helpers.createCardElement({
-        type: "picture-entity", entity: entityId, camera_view: "live",
-        show_name: false, show_state: false,
-        tap_action: { action: "none" }, hold_action: { action: "none" },
-      });
-      if (generation !== this._generation || !mount.isConnected) return;
-      card.hass = this._hass;
-      this._card = card;
-      mount.replaceChildren(card);
-    } catch (_error) {
-      if (generation !== this._generation || !mount.isConnected) return;
-      mount.innerHTML =
-        '<div class="fallback">Open the native Home Assistant camera player to start Live View.' +
-        '<button class="primary" data-action="open-camera">Open Live View</button></div>';
+    clearInterval(this._previewTimer);
+    mount.innerHTML = '<div class="fallback">Loading the last camera image…</div>';
+    this._updatePreview(this._hass?.states?.[entityId], true);
+    this._previewTimer = setInterval(() => {
+      if (generation === this._generation) {
+        this._updatePreview(this._hass?.states?.[entityId], true);
+      }
+    }, 1500);
+  }
+
+  _updatePreview(camera, refresh = false) {
+    const mount = this.shadowRoot.querySelector(".mount");
+    if (!mount || !camera) return;
+    const imageUrl = camera.attributes.entity_picture;
+    if (!imageUrl) {
+      if (this._previewImageUrl !== null) {
+        this._previewImageUrl = null;
+        mount.innerHTML = '<div class="fallback">No camera image is cached yet.' +
+          '<button class="primary" data-action="open-camera">Open Live View</button></div>';
+      }
+      return;
     }
+    const existingImage = mount.querySelector(".preview-img");
+    if (imageUrl === this._previewImageUrl && existingImage && !refresh) return;
+    this._previewImageUrl = imageUrl;
+    const image = new URL(imageUrl, window.location.href);
+    image.searchParams.set("aosu_refresh", String(Date.now()));
+    mount.innerHTML = '<button class="preview-button" data-action="open-camera" ' +
+      'aria-label="Open Live View"><img class="preview-img" src="' + esc(image.toString()) +
+      '" alt="Latest camera image"><span class="preview-hint">Tap to open Live View</span></button>';
   }
 
   _onClick(event) {
@@ -269,7 +285,7 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
     if (liveText) liveText.textContent = streaming ? "LIVE" : online ? "READY" : "OFFLINE";
     const title = this.shadowRoot.querySelector(".page-name");
     if (title) title.textContent = camera.attributes.friendly_name || "Live View";
-    if (this._card) this._card.hass = this._hass;
+    this._updatePreview(camera);
 
     const motion = this._deviceEntities("binary_sensor", deviceId).find((s) =>
       /motion/i.test(s.attributes.friendly_name || s.entity_id));

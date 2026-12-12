@@ -1,11 +1,11 @@
-# Tuya IPC P2P
+# AOSU Camera Suite and Tuya IPC P2P
 
 <!-- ha-marketplace:exclude-start -->
-[![CI](https://github.com/roquerodrigo/ha-tuya-ipc-p2p/actions/workflows/ci.yml/badge.svg)](https://github.com/roquerodrigo/ha-tuya-ipc-p2p/actions/workflows/ci.yml)
-[![GitHub release](https://img.shields.io/github/v/release/roquerodrigo/ha-tuya-ipc-p2p)](https://github.com/roquerodrigo/ha-tuya-ipc-p2p/releases/latest)
+[![CI](https://github.com/mikeybatoz/ha-aosu-camera/actions/workflows/ci.yml/badge.svg)](https://github.com/mikeybatoz/ha-aosu-camera/actions/workflows/ci.yml)
+[![GitHub release](https://img.shields.io/github/v/release/mikeybatoz/ha-aosu-camera)](https://github.com/mikeybatoz/ha-aosu-camera/releases/latest)
 [![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-db61a2?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/roquerodrigo)
 
-[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=roquerodrigo&repository=ha-tuya-ipc-p2p&category=integration)
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=mikeybatoz&repository=ha-aosu-camera&category=integration)
 <!-- ha-marketplace:exclude-end -->
 
 Watch your Tuya and Smart Life cameras in Home Assistant, including the ones
@@ -15,6 +15,12 @@ no picture for them. This integration opens the same peer-to-peer video
 session the Tuya app uses, and gives you live video, snapshots and a motion
 sensor for each camera. The protocol lives in the companion library
 [tuya-ipc-p2p-sdk](https://github.com/roquerodrigo/tuya-ipc-p2p-sdk).
+
+This fork adds the **AOSU Camera Suite** Home Assistant App and an AOSU-inspired
+sidebar panel. The panel is a view over the existing camera entity: thumbnails
+use the cached frame, and tapping the preview opens Home Assistant's native Live
+View. The App installs or upgrades the integration; it does not start a second
+camera session.
 
 This is an unofficial integration. It is not affiliated with or supported by
 Tuya, and it uses the same cloud API and video protocol as the Tuya app, which
@@ -26,12 +32,44 @@ Tuya can change at any time.
   automatically when you sign in.
 - Get a motion sensor for each camera, even though these cameras report no
   motion of their own. Use it in automations, or to let HomeKit record.
-- Receive conversation-2 audio in the same live video stream, with a per-camera
-  diagnostic sensor showing packet activity and the selected decode profile.
+- Receive conversation-2 packets on the same P2P session, with configurable
+  audio interpretations and a per-camera diagnostic sensor. The exact AOSU
+  wire codec remains unconfirmed, so audible output is not guaranteed.
 - Add the cameras to HomeKit through the HomeKit Bridge, and play them in any
   dashboard card that uses Home Assistant's video stream.
 - Choose between instant video and sharing the camera with the Tuya app.
 - Get a repair notice when a camera stops answering and has to be unplugged.
+
+## AOSU Camera Suite App
+
+The App gives Home Assistant OS users one place to install or update the
+integration and open its camera panel. It supports `aarch64` and `amd64` and
+builds on the Home Assistant host. It does not run Android, BlueStacks, Frida, a
+second camera client, or a separate video pipeline.
+
+### Install on Home Assistant OS
+
+1. Open **Settings → Apps → App Store**, select the three-dot menu, and add
+   `https://github.com/mikeybatoz/ha-aosu-camera` as a repository.
+2. Find **AOSU Camera Suite** and install it.
+3. Open the App and let it install or upgrade the custom integration. If it
+   asks, restart Home Assistant Core once.
+4. Go to **Settings → Devices & services → Add integration**, choose **Tuya IPC
+   P2P**, sign in, and select the cameras.
+5. Open **AOSU Camera** in the sidebar. Select a camera; its preview is passive
+   until you tap it to open Home Assistant's native live player.
+
+Existing users can install the integration directly from HACS/Marketplace and
+use the sidebar panel without the App. The App is a setup/update helper, not an
+alternate camera integration.
+
+### Current feature boundary
+
+The panel includes camera selection, recent frame-change activity, audio packet
+status, and links to Home Assistant settings. Conversation-2 packets arrive on
+the same camera session and can be interpreted through the integration's audio
+options. The exact RTP audio codec for this AOSU model remains unconfirmed.
+Push-to-talk, face identity, and doorbell ring history are not implemented.
 
 ## Requirements
 
@@ -48,7 +86,7 @@ Tuya can change at any time.
 
 1. Select the **Open your Home Assistant instance** button above, or go to
    **Settings → Marketplace**, select **Add from link** in the upper right
-   corner, enter `roquerodrigo/ha-tuya-ipc-p2p` and select **Add**.
+   corner, enter `mikeybatoz/ha-aosu-camera` and select **Add**.
 2. Select **Install**.
 3. Restart Home Assistant.
 
@@ -59,7 +97,7 @@ versions, add this repository to HACS as a custom repository of type
 ### Manual
 
 1. Download `tuya_ipc_p2p.zip` from the
-   [latest release](https://github.com/roquerodrigo/ha-tuya-ipc-p2p/releases/latest).
+   [latest release](https://github.com/mikeybatoz/ha-aosu-camera/releases/latest).
 2. Extract it into `config/custom_components/tuya_ipc_p2p/`.
 3. Restart Home Assistant.
 
@@ -112,16 +150,15 @@ AOSU-bundled `ThingApiParams` rewrites logical `thing.*` method names to
 same wire-name conversion to its login methods and uses the observed
 `smartlife.m.rtc.config.get` action. The separate Agora `getPlayInfo` path
 returned an empty channel list in an earlier attempt and is not required by the
-experimental direct-P2P attempt. That attempt has not yet reproduced media on
-the fresh Home Assistant host.
+experimental direct-P2P path.
 
-An earlier run displayed live V8P images through `camera.video_doorbell` on one
-Home Assistant host. The current fresh-install verification has **not** yet
-reproduced media delivery: authentication and control/signaling complete, but
-the tested host times out before video frames arrive. Treat live playback from
-this checkout as experimental and not yet verified end to end. The dashboard
-card below is the same native Home Assistant UI used for the earlier display;
-it does not create a stream if the integration has not received frames.
+On the maintainer's Home Assistant OS host, the V8P P2P session has delivered
+HEVC access units to the decoder, which produced JPEG frames. Conversation-2
+records also arrive on that same session. This verifies the maintainer's camera
+and account path; it does not establish that other AOSU accounts have the
+required linked-login identity profile. That profile is intentionally not
+included in the public repository. Live playback remains an experimental,
+unsupported compatibility path for other accounts and camera models.
 
 This is separate from AOSU's supported interfaces. AOSU says its
 [battery-powered cameras](https://community.aosulife.com/t/2k-wi-fi-camera-home-assistant-integration/5826/5),

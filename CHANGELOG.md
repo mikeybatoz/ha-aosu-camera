@@ -1,17 +1,34 @@
 # Changelog
 
-## [1.4.0] - Unreleased
+## [2.0.0] - 2026-12-12
 
 ### Features
 
-- Add an AOSU-inspired Home Assistant sidebar panel that reuses the existing
-  camera entity and supervised stream.
-- Add the AOSU Camera Suite Home Assistant App to install or back up and upgrade
-  the integration on supported systems.
-- Show current-session audio, frame-change activity, and truthful availability
-  states for talkback and face recognition.
+- Add the AOSU Camera Suite Home Assistant App for installation and safe
+  integration updates on HAOS and supported architectures.
+- Add an AOSU-inspired sidebar experience with a passive latest-frame preview;
+  opening Live View uses Home Assistant's existing camera entity and session.
+- Add configurable conversation-2 audio profiles and packet diagnostics on the
+  existing shared video session.
+- Add motion activity, audio status, camera selection, and integration settings
+  links to the companion panel.
 
-## [1.3.0] - Unreleased
+### Fixes
+
+- Build the App from its own Docker context using paths Supervisor can resolve.
+- Avoid a second P2P camera client: the App installs the integration and the
+  panel uses the existing Home Assistant camera entity.
+- Replace a panel card-helper dependency with the native snapshot endpoint so
+  the panel works outside a Lovelace dashboard.
+
+### Limitations
+
+- The App does not reproduce the AOSU mobile app, authenticate users itself, or
+  implement push-to-talk, face recognition, or doorbell-ring history.
+- AOSU linked-login app identity is still an experimental provisioning
+  requirement; do not assume every account can be onboarded without it.
+
+## [1.4.0] - Unreleased
 
 ### Features
 

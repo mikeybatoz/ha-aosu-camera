@@ -2,7 +2,7 @@
   "domain": "tuya_ipc_p2p",
   "name": "Tuya IPC P2P (AOSU linked UID, experimental)",
   "codeowners": [
-    "@roquerodrigo"
+    "@mikeybatoz"
   ],
   "categories": [
     "security_safety.cameras",
@@ -14,13 +14,13 @@
     "ffmpeg",
     "panel_custom"
   ],
-  "documentation": "https://github.com/roquerodrigo/ha-tuya-ipc-p2p",
+  "documentation": "https://github.com/mikeybatoz/ha-aosu-camera",
   "integration_type": "hub",
   "iot_class": "cloud_push",
-  "issue_tracker": "https://github.com/roquerodrigo/ha-tuya-ipc-p2p/issues",
+  "issue_tracker": "https://github.com/mikeybatoz/ha-aosu-camera/issues",
   "requirements": [
     "aiomqtt>=2.0",
     "cryptography>=44.0"
   ],
-  "version": "1.4.0"
+  "version": "2.0.0"
 }

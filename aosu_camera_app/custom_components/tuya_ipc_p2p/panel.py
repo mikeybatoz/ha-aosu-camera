@@ -45,7 +45,7 @@ async def async_register(hass: HomeAssistant, entry_id: str) -> None:
             hass,
             frontend_url_path=_PANEL_PATH,
             webcomponent_name=_PANEL_ELEMENT,
-            module_url=f"{_STATIC_URL}/aosu-panel.js?v=1.4.0",
+            module_url=f"{_STATIC_URL}/aosu-panel.js?v=2.0.0",
             sidebar_title=_PANEL_TITLE,
             sidebar_icon=_PANEL_ICON,
             require_admin=False,

@@ -1,6 +1,6 @@
 name: AOSU Camera Suite
 slug: aosu_camera_suite
-version: "1.4.0"
+version: "2.0.0"
 description: One Home Assistant app for installing and opening the AOSU camera experience
 url: https://github.com/mikeybatoz/ha-aosu-camera
 arch:

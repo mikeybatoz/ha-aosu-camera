@@ -5,6 +5,11 @@ and opens its setup page through Home Assistant Ingress. It does not connect to
 the camera, create camera entities, or run a second video session. The
 integration remains the only camera client.
 
+Version 2.0.0 adds the companion app package and the AOSU-inspired sidebar panel.
+The panel reads the existing camera entity. Its preview uses the latest cached
+image; tapping it opens the native Home Assistant Live View so the integration's
+existing on-demand wake and single-session handling remain in control.
+
 ## First install
 
 1. Add this repository to Home Assistant Apps and install **AOSU Camera Suite**.
@@ -13,8 +18,9 @@ integration remains the only camera client.
 2. Open the app's web UI. If it copied the integration files, select
    **Restart Home Assistant Core** once.
 3. After Home Assistant returns, add **Tuya IPC P2P** from
-   **Settings → Devices & services**, complete the AOSU linked login, and
-   select the cameras.
+   **Settings → Devices & services**, complete the account login flow, and
+   select the cameras. AOSU linked login still requires the matching shared
+   app-identity profile; this profile is not shipped in the public repository.
 4. Open **AOSU Camera** from the sidebar for the app-style camera panel.
 
 If the integration directory is missing, the app installs it. If it finds an
@@ -25,9 +31,11 @@ camera tokens are entered into this app.
 
 ## Current feature boundary
 
-The panel shows the existing camera entity, same-session audio status, and the
-integration's frame-change motion sensor. Motion is an image-change estimate,
-not an AOSU doorbell ring or person event.
+The panel shows the existing camera entity, same-session audio packet status,
+and the integration's frame-change motion sensor. Motion is an image-change
+estimate, not an AOSU doorbell ring or person event. Audio profiles are
+configurable in the integration options; the exact wire codec for the AOSU V8P
+is still unknown, so decoded sound is not guaranteed.
 
 Talkback and face recognition are not implemented in the current P2P client.
 The talk control remains disabled; the panel does not send invented audio
@@ -44,4 +52,5 @@ Ingress proxy.
 The App builds locally on the Home Assistant host for its architecture. Its
 build context contains a copy of the integration. Maintainers should refresh
 that copy with `python scripts/sync_aosu_camera_app_bundle.py` before publishing
-an integration update.
+an integration update. The Docker build context is the `aosu_camera_app`
+directory, so its `COPY` paths are relative to that directory.
