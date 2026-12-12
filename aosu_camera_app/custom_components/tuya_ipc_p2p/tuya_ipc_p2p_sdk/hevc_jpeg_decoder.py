@@ -189,7 +189,9 @@ class HevcJpegDecoder:
                         len(frame),
                     )
                 elif self._decoded_frames % 500 == 0:
-                    LOGGER.debug("HEVC decoder produced %s JPEG frames", self._decoded_frames)
+                    LOGGER.debug(
+                        "HEVC decoder produced %s JPEG frames", self._decoded_frames
+                    )
                 self._on_frame(frame)
 
     async def _async_read_stderr(self, stderr: asyncio.StreamReader) -> None:

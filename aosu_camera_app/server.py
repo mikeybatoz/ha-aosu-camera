@@ -20,24 +20,28 @@ NONCE = secrets.token_urlsafe(24)
 def page(status: dict[str, str]) -> bytes:
     """Render setup status without exposing supervisor credentials."""
     needs_restart = status.get("state") in {"installed", "upgraded"}
-    state_title = escape({
-        "installed": "Integration installed",
-        "upgraded": "Integration updated",
-        "preserved": "Existing integration preserved",
-        "error": "Integration setup needs attention",
-    }.get(status.get("state", ""), "Integration setup"))
-    state_copy = escape(status.get(
-        "message",
-        "Open the Home Assistant integration setup to continue.",
-    ))
+    state_title = escape(
+        {
+            "installed": "Integration installed",
+            "upgraded": "Integration updated",
+            "preserved": "Existing integration preserved",
+            "error": "Integration setup needs attention",
+        }.get(status.get("state", ""), "Integration setup")
+    )
+    state_copy = escape(
+        status.get(
+            "message",
+            "Open the Home Assistant integration setup to continue.",
+        )
+    )
     restart_button = (
         '<button id="restart">Restart Home Assistant Core</button>'
         if needs_restart
         else ""
     )
     html = (
-        "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\">"
-        "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+        '<!doctype html><html lang="en"><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
         "<title>AOSU Camera Setup</title><style>"
         "body{margin:0;background:#253643;color:#f3f7fa;font:16px system-ui,sans-serif}"
         ".wrap{max-width:760px;margin:8vh auto;padding:24px}"
@@ -48,20 +52,20 @@ def page(status: dict[str, str]) -> bytes:
         "padding:12px 18px;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}"
         ".row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}"
         ".state{margin:20px 0;padding:14px;border-radius:10px;background:#ffffff0d}"
-        "#result{color:#c9d8e0;font-size:14px}</style><div class=\"wrap\"><div class=\"card\">"
+        '#result{color:#c9d8e0;font-size:14px}</style><div class="wrap"><div class="card">'
         "<h1>AOSU Camera Suite</h1>"
         "<p>Install the camera integration and open its app-style Home Assistant panel.</p>"
-        "<div class=\"state\"><strong>"
+        '<div class="state"><strong>'
         + state_title
         + "</strong><p>"
         + state_copy
-        + "</p></div><ol class=\"steps\">"
+        + '</p></div><ol class="steps">'
         "<li>When Home Assistant is back, add <strong>Tuya IPC P2P</strong> from "
         "Settings → Devices & services.</li>"
         "<li>Choose the AOSU linked-login option, sign in with your own account, "
         "and select the cameras.</li>"
         "<li>Open <strong>AOSU Camera</strong> from the Home Assistant sidebar.</li>"
-        "</ol><div class=\"row\">"
+        '</ol><div class="row">'
         + restart_button
         + '<a href="/config/integrations" target="_top">Open integrations</a></div>'
         '<p id="result"></p></div></div><script>'
@@ -105,7 +109,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             status = json.loads(STATUS_FILE.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        except OSError, json.JSONDecodeError:
             status = {"state": "preserved"}
         self._send(200, "text/html; charset=utf-8", page(status))
 
@@ -117,7 +121,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             length = min(int(self.headers.get("Content-Length", "0")), 2048)
             payload = json.loads(self.rfile.read(length))
-        except (ValueError, json.JSONDecodeError):
+        except ValueError, json.JSONDecodeError:
             self._send(400, "application/json", b'{"message":"Invalid request"}')
             return
         if not isinstance(payload, dict) or not secrets.compare_digest(
@@ -127,7 +131,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             status = json.loads(STATUS_FILE.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        except OSError, json.JSONDecodeError:
             status = {}
         if status.get("state") not in {"installed", "upgraded"}:
             self._send(409, "application/json", b'{"message":"No restart is needed"}')
@@ -160,7 +164,7 @@ class Handler(BaseHTTPRequestHandler):
                 b'{"message":"Supervisor rejected the restart request"}',
             )
             return
-        except (URLError, TimeoutError, OSError):
+        except URLError, TimeoutError, OSError:
             # A successful restart may cut the proxy connection before the
             # Supervisor response reaches this app.
             self._send(
@@ -170,7 +174,9 @@ class Handler(BaseHTTPRequestHandler):
             )
             return
         status["state"] = "preserved"
-        status["message"] = "Home Assistant is restarting with the installed integration."
+        status["message"] = (
+            "Home Assistant is restarting with the installed integration."
+        )
         STATUS_FILE.write_text(json.dumps(status), encoding="utf-8")
         self._send(
             202,

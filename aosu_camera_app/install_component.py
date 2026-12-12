@@ -22,7 +22,7 @@ def _read_version(component: Path) -> tuple[int, ...] | None:
             (component / "manifest.json").read_text(encoding="utf-8")
         )
         return tuple(int(part) for part in manifest["version"].split("."))
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    except OSError, ValueError, KeyError, TypeError, AttributeError:
         return None
 
 
@@ -64,15 +64,12 @@ def install() -> None:
         return
 
     BACKUPS.mkdir(parents=True, exist_ok=True)
-    backup = BACKUPS / (
-        "tuya_ipc_p2p-"
-        + datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    )
+    backup = BACKUPS / ("tuya_ipc_p2p-" + datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ"))
     shutil.copytree(TARGET, backup)
     try:
         shutil.rmtree(TARGET)
         shutil.copytree(SOURCE, TARGET)
-    except (OSError, shutil.Error):
+    except OSError, shutil.Error:
         if TARGET.exists():
             shutil.rmtree(TARGET)
         shutil.copytree(backup, TARGET)

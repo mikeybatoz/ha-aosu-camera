@@ -316,9 +316,7 @@ class TuyaIpcP2pStreamServer:
                     self._audio_input.sample_rate,
                     self._audio_input.channels,
                 )
-                stderr_reader = asyncio.create_task(
-                    _async_log_ffmpeg_stderr(process)
-                )
+                stderr_reader = asyncio.create_task(_async_log_ffmpeg_stderr(process))
             response = web.StreamResponse(
                 headers={"Content-Type": "video/mp2t", "Cache-Control": "no-cache"}
             )

@@ -79,7 +79,7 @@ def _is_alive(pid: int) -> bool:
     """Whether a process is still around, reaped children included."""
     try:
         os.kill(pid, 0)
-    except (ProcessLookupError, PermissionError):
+    except ProcessLookupError, PermissionError:
         return False
     return Path(f"/proc/{pid}/stat").read_text().split()[2] != "Z"
 
