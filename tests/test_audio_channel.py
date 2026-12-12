@@ -100,7 +100,13 @@ async def test_camera_stream_parses_observed_conversation_two_rtp_wrapper():
 
     packet = queue.get_nowait()
     assert packet == AudioRtpPacket(
-        99, 42, 3456, 7890, marker=False, payload=pcm_candidate
+        99,
+        42,
+        3456,
+        7890,
+        marker=False,
+        payload=pcm_candidate,
+        record_prefix=bytes(32),
     )
     assert stream.audio_rtp_packet_count == 1
     assert stream.audio_payload_type_counts == {99: 1}

@@ -12,6 +12,7 @@
   "dependencies": [
     "camera",
     "ffmpeg",
+    "http",
     "panel_custom"
   ],
   "documentation": "https://github.com/mikeybatoz/ha-aosu-camera",
@@ -19,8 +20,7 @@
   "iot_class": "cloud_push",
   "issue_tracker": "https://github.com/mikeybatoz/ha-aosu-camera/issues",
   "requirements": [
-    "aiomqtt>=2.0",
-    "cryptography>=44.0"
+    "aiomqtt>=2.0"
   ],
   "version": "2.0.0"
 }

@@ -124,8 +124,12 @@ def test_audio_input_is_mapped_and_muxed_as_aac(codec, demuxer):
         "1",
     ]
     assert arguments[udp_input - 1] == "-i"
-    assert arguments[arguments.index("-map") + 1] == "0:v:0"
-    assert arguments[arguments.index("-map") + 2] == "1:a:0"
+    map_values = [
+        arguments[index + 1]
+        for index, argument in enumerate(arguments[:-1])
+        if argument == "-map"
+    ]
+    assert map_values == ["0:v:0", "1:a:0"]
     assert arguments[arguments.index("-c:a") + 1] == "aac"
     assert arguments[-3:] == ["-f", "mpegts", "pipe:1"]
 
@@ -181,7 +185,7 @@ def test_dynamic_rtp_payload_type_uses_selected_audio_codec(codec):
     assert _audio_payload_for_ffmpeg(packet, audio_input) == packet.payload
 
 
-async def test_parsed_audio_payloads_are_sent_as_udp_datagrams():
+async def test_parsed_audio_payloads_are_sent_as_udp_datagrams(socket_enabled):
     loop = asyncio.get_running_loop()
     receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     receiver.bind(("127.0.0.1", 0))
@@ -212,7 +216,7 @@ async def test_parsed_audio_payloads_are_sent_as_udp_datagrams():
         receiver.close()
 
 
-async def test_aac_audio_gets_adts_framing_before_ffmpeg():
+async def test_aac_audio_gets_adts_framing_before_ffmpeg(socket_enabled):
     loop = asyncio.get_running_loop()
     receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     receiver.bind(("127.0.0.1", 0))
@@ -252,7 +256,9 @@ async def test_aac_audio_gets_adts_framing_before_ffmpeg():
         receiver.close()
 
 
-async def test_raw_pcm_input_drops_records_not_aligned_to_sample_frames():
+async def test_raw_pcm_input_drops_records_not_aligned_to_sample_frames(
+    socket_enabled,
+):
     loop = asyncio.get_running_loop()
     receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     receiver.bind(("127.0.0.1", 0))
