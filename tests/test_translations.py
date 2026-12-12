@@ -86,6 +86,10 @@ async def test_entity_translation_keys_and_authored_names_agree(
     }
     assert requested, "the integration registered no translated entity"
     authored = _authored_entity_keys()
+    # The Activity event is intentionally only registered for an AOSU-linked
+    # entry with an unambiguous persisted device identity.
+    if not setup_integration.runtime_data.event_monitors:
+        authored.discard(("event", "activity"))
     assert not requested - authored, (
         f"entities ask for keys en.json does not define: {sorted(requested - authored)}"
     )

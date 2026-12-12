@@ -17,6 +17,9 @@
     "http",
     "panel_custom"
   ],
+  "after_dependencies": [
+    "mqtt"
+  ],
   "documentation": "https://github.com/mikeybatoz/ha-aosu-camera",
   "integration_type": "hub",
   "iot_class": "cloud_push",

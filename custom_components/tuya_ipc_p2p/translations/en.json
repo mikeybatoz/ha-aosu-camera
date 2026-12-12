@@ -99,7 +99,7 @@
           "audio_sample_rate": "Sample rate FFmpeg assumes for the selected receive format. The tested V8P callback reports 16 kHz mono PCM; its dynamic RTP payload mapping remains inferred.",
           "audio_channels": "Channel count FFmpeg assumes for the selected raw format. The tested V8P callback reports mono output; other models may differ.",
           "frigate_aosu_device_id": "Choose the AOSU camera to pair with Frigate. This uses the configured camera stream; it does not open a second P2P session.",
-          "frigate_url": "Base address of your Frigate server, for example http://frigate.local:5000. Frigate must receive this camera through the existing go2rtc stream.",
+          "frigate_url": "Base address of your Frigate server. Frigate must receive this camera through the existing go2rtc stream.",
           "frigate_camera_id": "The camera key used in Frigate's configuration and MQTT messages. Enable Frigate face recognition and snapshots for this camera. Home Assistant MQTT must connect to Frigate's broker.",
           "frigate_username": "Only needed when Frigate requires login. Face enrollment requires a Frigate admin account.",
           "frigate_password": "Only needed when Frigate requires login. Stored in this Home Assistant config entry's options."
