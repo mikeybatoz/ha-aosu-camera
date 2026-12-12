@@ -389,6 +389,7 @@ class AosuCloudClient:
             event_id = _as_string(item.get("eid"))
             event_time_ms = _safe_int(_as_string(item.get("eventTime")))
             raw_types = item.get("uniformType", ())
+            event_types: tuple[str, ...]
             if isinstance(raw_types, str):
                 event_types = (raw_types.casefold(),) if raw_types else ()
             elif isinstance(raw_types, list):

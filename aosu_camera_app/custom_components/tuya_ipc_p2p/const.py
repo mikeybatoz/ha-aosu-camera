@@ -18,7 +18,7 @@ CONF_AUDIO_SAMPLE_RATE = "audio_sample_rate"
 CONF_AUDIO_CHANNELS = "audio_channels"
 CONF_FRIGATE_URL = "frigate_url"
 CONF_FRIGATE_USERNAME = "frigate_username"
-CONF_FRIGATE_PASSWORD = "frigate_password"
+CONF_FRIGATE_PASSWORD = "frigate_password"  # noqa: S105 -- config key, not a secret value
 CONF_FRIGATE_CAMERA_ID = "frigate_camera_id"
 CONF_FRIGATE_DEVICE_ID = "frigate_aosu_device_id"
 

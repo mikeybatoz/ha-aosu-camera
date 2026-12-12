@@ -9,13 +9,13 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
 )
 
-from .aosu_event_monitor import AosuCloudEventMonitor
 from .entity import TuyaIpcP2pEntity
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+    from .aosu_event_monitor import AosuCloudEventMonitor
     from .data import TuyaIpcP2pCameraConfig, TuyaIpcP2pConfigEntry
 
 

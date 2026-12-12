@@ -5,7 +5,7 @@
 # directory as a managed project; ``[tool.uv] package = false`` keeps
 # uv from trying to build/install it.
 name = "ha-tuya-ipc-p2p"
-version = "2.0.6"
+version = "2.1.0"
 description = "Home Assistant integration for the native P2P video of Tuya IPC cameras"
 requires-python = ">=3.14.2"
 
@@ -143,6 +143,18 @@ max-complexity = 25
     "PLR0912",
     "TRY003",
     "TRY004",
+    "TRY301",
+]
+# These are setup/API boundary modules: setup is orchestration-heavy, and the
+# gallery intentionally returns specific human-readable validation and remote
+# API errors to its authenticated panel endpoint. MQTT and Pillow are optional,
+# so their imports remain local to the code paths that need them.
+"custom_components/tuya_ipc_p2p/__init__.py" = ["EM101", "PLR0915", "TRY003"]
+"custom_components/tuya_ipc_p2p/frigate_faces.py" = [
+    "EM101",
+    "EM102",
+    "PLC0415",
+    "TRY003",
     "TRY301",
 ]
 "tests/**" = [

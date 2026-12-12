@@ -510,7 +510,7 @@ class StreamSession:
         if not self._audio_talk_active:
             raise TuyaIpcP2pSessionError("Talkback is not active")
         if not pcm or len(pcm) > 8192 or len(pcm) % 2:
-            raise ValueError("Talkback input must be 1–8192 even PCM bytes")
+            raise ValueError("Talkback input must be 1-8192 even PCM bytes")
         relay = self._require_relay()
         self._audio_talk_buffer.extend(pcm)
         while len(self._audio_talk_buffer) >= AUDIO_TALK_CHUNK_BYTES:

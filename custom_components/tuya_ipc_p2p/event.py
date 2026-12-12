@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.event import EventDeviceClass, EventEntity
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -47,7 +47,6 @@ class AosuActivityEventEntity(EventEntity):
 
     _attr_attribution = ATTRIBUTION
     _attr_device_class = EventDeviceClass.MOTION
-    _attr_event_types: ClassVar[list[str]] = ["activity"]
     _attr_translation_key = "activity"
     _attr_has_entity_name = True
 
@@ -60,6 +59,7 @@ class AosuActivityEventEntity(EventEntity):
     ) -> None:
         """Bind the event entity to the existing account-level monitor."""
         super().__init__()
+        self._attr_event_types = ["activity"]
         self._coordinator = coordinator
         self._device_id = device_id
         self._fallback_name = fallback_name

@@ -8,10 +8,12 @@ import json
 import time
 from collections import OrderedDict
 from contextlib import suppress
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
-from homeassistant.helpers.storage import Store
+from aiohttp import ClientTimeout
+from homeassistant.components.http import HomeAssistantView
 
 from .const import DOMAIN, LOGGER
 
@@ -20,6 +22,7 @@ if TYPE_CHECKING:
 
     from aiohttp import ClientSession
     from homeassistant.core import HomeAssistant
+    from homeassistant.helpers.storage import Store
 
 _MQTT_TOPIC = "frigate/tracked_object_update"
 _MAX_FACES = 60
@@ -27,6 +30,26 @@ _GALLERY_LIMIT = 24
 _STORE_VERSION = 1
 _IMAGE_CACHE_SECONDS = 300
 _MISSING_IMAGE_CACHE_SECONDS = 5
+_MAX_PERSON_NAME_LENGTH = 64
+_MAX_EVENT_ID_LENGTH = 128
+_HTTP_UNAUTHORIZED = 401
+_HTTP_SUCCESS = 200
+_HTTP_REDIRECT = 300
+_FACE_BOX_COORDINATE_COUNT = 4
+_THUMBNAIL_EDGE = 192
+_WEBP_QUALITY = 78
+_WEBP_METHOD = 4
+
+
+@dataclass(frozen=True, slots=True)
+class FrigateFaceConfig:
+    """Persistent per-camera Frigate settings used by the face gallery."""
+
+    device_id: str
+    camera_id: str
+    base_url: str
+    username: str = ""
+    password: str = ""
 
 
 class FrigateFaceManager:
@@ -36,22 +59,18 @@ class FrigateFaceManager:
         self,
         hass: HomeAssistant,
         session: ClientSession,
+        config: FrigateFaceConfig,
         *,
-        device_id: str,
-        camera_id: str,
-        base_url: str,
-        username: str = "",
-        password: str = "",
         store: Store[dict[str, object]] | None = None,
     ) -> None:
         """Create a face manager for one AOSU device and its Frigate camera."""
         self._hass = hass
         self._session = session
-        self.device_id = device_id
-        self.camera_id = camera_id
-        self._base_url = base_url.rstrip("/")
-        self._username = username
-        self._password = password
+        self.device_id = config.device_id
+        self.camera_id = config.camera_id
+        self._base_url = config.base_url.rstrip("/")
+        self._username = config.username
+        self._password = config.password
         self._store = store
         self._faces: OrderedDict[str, dict[str, object]] = OrderedDict()
         self._listeners: list[Callable[[], None]] = []
@@ -91,13 +110,15 @@ class FrigateFaceManager:
         if not self.configured or self._closed:
             return
         if not self._hass.config_entries.async_entries("mqtt"):
-            self._subscription_error = "Home Assistant MQTT integration is not configured"
+            self._subscription_error = (
+                "Home Assistant MQTT integration is not configured"
+            )
             LOGGER.debug("Frigate face gallery disabled: MQTT is not configured")
             return
         try:
             from homeassistant.components.mqtt import async_subscribe
 
-            self._unsubscribe = async_subscribe(
+            self._unsubscribe = await async_subscribe(
                 self._hass,
                 _MQTT_TOPIC,
                 self._handle_mqtt_message,
@@ -157,19 +178,17 @@ class FrigateFaceManager:
     async def async_identify_face(self, event_id: str, name: str) -> None:
         """Create the Frigate face name if needed and train it from this event."""
         clean_name = " ".join(name.split()).strip()
-        if not clean_name or len(clean_name) > 64:
+        if not clean_name or len(clean_name) > _MAX_PERSON_NAME_LENGTH:
             raise FrigateFaceError("Enter a name between 1 and 64 characters")
         if clean_name in {".", ".."} or any(char in clean_name for char in "/\\\0"):
             raise FrigateFaceError("The person name contains an invalid character")
-        if not event_id or len(event_id) > 128:
+        if not event_id or len(event_id) > _MAX_EVENT_ID_LENGTH:
             raise FrigateFaceError("The selected face event is invalid")
         if event_id not in self._faces:
             raise FrigateFaceError("That face is no longer in the recent gallery")
 
         encoded_name = quote(clean_name, safe="")
-        await self._async_request_json(
-            "POST", f"/api/faces/{encoded_name}/create"
-        )
+        await self._async_request_json("POST", f"/api/faces/{encoded_name}/create")
         result = await self._async_request_json(
             "POST",
             f"/api/faces/train/{encoded_name}/classify",
@@ -193,17 +212,13 @@ class FrigateFaceManager:
             return
         try:
             payload = json.loads(message.payload)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError) as _exception:
             return
         if not isinstance(payload, dict) or payload.get("type") != "face":
             return
         event_id = payload.get("id")
         camera = payload.get("camera")
-        if (
-            not isinstance(event_id, str)
-            or not event_id
-            or camera != self.camera_id
-        ):
+        if not isinstance(event_id, str) or not event_id or camera != self.camera_id:
             return
         timestamp = payload.get("timestamp")
         if not isinstance(timestamp, (int, float)) or isinstance(timestamp, bool):
@@ -259,7 +274,9 @@ class FrigateFaceManager:
             )
             if face_attribute is None and isinstance(attributes, list) and attributes:
                 candidate = attributes[0]
-                if isinstance(candidate, dict) and isinstance(candidate.get("box"), list):
+                if isinstance(candidate, dict) and isinstance(
+                    candidate.get("box"), list
+                ):
                     face_attribute = candidate
 
             image_bytes: bytes | None
@@ -285,7 +302,7 @@ class FrigateFaceManager:
                         detect_width,
                         detect_height,
                     )
-                except (FrigateFaceError, OSError, ValueError, TypeError):
+                except (FrigateFaceError, OSError, ValueError, TypeError) as _exception:
                     # Keep the gallery useful if old event metadata lacks a crop box.
                     image_bytes = None
 
@@ -297,9 +314,9 @@ class FrigateFaceManager:
                 image_bytes = await self._hass.async_add_executor_job(
                     _image_to_webp, thumbnail
                 )
-            data_url = "data:image/webp;base64," + base64.b64encode(
-                image_bytes
-            ).decode("ascii")
+            data_url = "data:image/webp;base64," + base64.b64encode(image_bytes).decode(
+                "ascii"
+            )
         except (FrigateFaceError, OSError, ValueError, TypeError) as exception:
             LOGGER.debug(
                 "Could not load a Frigate face thumbnail (%s)",
@@ -309,7 +326,11 @@ class FrigateFaceManager:
 
         self._image_cache[event_id] = (
             time.monotonic()
-            + (_IMAGE_CACHE_SECONDS if data_url is not None else _MISSING_IMAGE_CACHE_SECONDS),
+            + (
+                _IMAGE_CACHE_SECONDS
+                if data_url is not None
+                else _MISSING_IMAGE_CACHE_SECONDS
+            ),
             data_url,
         )
         return data_url
@@ -322,7 +343,9 @@ class FrigateFaceManager:
             self._config_cache_until = time.monotonic() + 300
         cameras = self._config_cache.get("cameras", {})
         camera_config = cameras.get(camera, {}) if isinstance(cameras, dict) else {}
-        detect = camera_config.get("detect", {}) if isinstance(camera_config, dict) else {}
+        detect = (
+            camera_config.get("detect", {}) if isinstance(camera_config, dict) else {}
+        )
         width = detect.get("width") if isinstance(detect, dict) else None
         height = detect.get("height") if isinstance(detect, dict) else None
         if not isinstance(width, int) or not isinstance(height, int):
@@ -336,11 +359,16 @@ class FrigateFaceManager:
         try:
             data = await self._store.async_load()
         except Exception as exception:  # noqa: BLE001
-            LOGGER.debug("Could not restore face gallery (%s)", type(exception).__name__)
+            LOGGER.debug(
+                "Could not restore face gallery (%s)", type(exception).__name__
+            )
             return
-        if not isinstance(data, dict) or not isinstance(data.get("faces"), list):
+        if not isinstance(data, dict):
             return
-        for item in data["faces"]:
+        faces = data.get("faces")
+        if not isinstance(faces, list):
+            return
+        for item in faces:
             if not isinstance(item, dict):
                 continue
             event_id = item.get("event_id")
@@ -370,14 +398,18 @@ class FrigateFaceManager:
         try:
             await self._store.async_save({"faces": list(self._faces.values())})
         except Exception as exception:  # noqa: BLE001
-            LOGGER.debug("Could not persist face gallery (%s)", type(exception).__name__)
+            LOGGER.debug(
+                "Could not persist face gallery (%s)", type(exception).__name__
+            )
 
     def _notify(self) -> None:
         for listener in tuple(self._listeners):
             try:
                 listener()
             except Exception as exception:  # noqa: BLE001
-                LOGGER.debug("Face gallery listener failed (%s)", type(exception).__name__)
+                LOGGER.debug(
+                    "Face gallery listener failed (%s)", type(exception).__name__
+                )
 
     async def _async_request_json(
         self,
@@ -414,23 +446,20 @@ class FrigateFaceManager:
                     f"{self._base_url}{path}",
                     json=json_body,
                     headers=headers,
-                    timeout=20,
+                    timeout=ClientTimeout(total=20),
                 ) as response:
                     payload = await response.read()
-                    if response.status == 401 and attempt == 0:
-                        async with self._auth_lock:
-                            if cookie == self._cookie:
-                                await self._async_login(force=True)
-                        continue
-                    if response.status < 200 or response.status >= 300:
-                        raise FrigateFaceError(
-                            f"Frigate API returned HTTP {response.status}"
-                        )
-                    return payload
-            except FrigateFaceError:
-                raise
-            except Exception as exception:  # noqa: BLE001
+                    status = response.status
+            except Exception as exception:
                 raise FrigateFaceError("Could not reach the Frigate API") from exception
+            if status == _HTTP_UNAUTHORIZED and attempt == 0:
+                async with self._auth_lock:
+                    if cookie == self._cookie:
+                        await self._async_login(force=True)
+                continue
+            if status < _HTTP_SUCCESS or status >= _HTTP_REDIRECT:
+                raise FrigateFaceError(f"Frigate API returned HTTP {status}")
+            return payload
         raise FrigateFaceError("Frigate authentication failed")
 
     async def _async_login(self, *, force: bool = False) -> None:
@@ -444,21 +473,18 @@ class FrigateFaceManager:
             async with self._session.post(
                 f"{self._base_url}/api/login",
                 json={"username": self._username, "password": self._password},
-                timeout=20,
+                timeout=ClientTimeout(total=20),
             ) as response:
                 await response.read()
-                if response.status < 200 or response.status >= 300:
-                    raise FrigateFaceError(
-                        f"Frigate login returned HTTP {response.status}"
-                    )
+                status = response.status
                 token = response.cookies.get("frigate_token")
-                if token is not None:
-                    self._cookie = f"frigate_token={token.value}"
-                self._auth_checked = True
-        except FrigateFaceError:
-            raise
-        except Exception as exception:  # noqa: BLE001
+        except Exception as exception:
             raise FrigateFaceError("Could not log in to Frigate") from exception
+        if status < _HTTP_SUCCESS or status >= _HTTP_REDIRECT:
+            raise FrigateFaceError(f"Frigate login returned HTTP {status}")
+        if token is not None:
+            self._cookie = f"frigate_token={token.value}"
+        self._auth_checked = True
 
 
 class FrigateFaceError(Exception):
@@ -476,9 +502,14 @@ def _crop_face_webp(
 
     from PIL import Image
 
-    if len(box) < 4:
+    if len(box) < _FACE_BOX_COORDINATE_COUNT:
         raise ValueError("Frigate face box is incomplete")
-    x, y, width, height = (float(value) for value in box[:4])
+    coordinates: list[float] = []
+    for value in box[:_FACE_BOX_COORDINATE_COUNT]:
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            raise TypeError("Frigate face box contains a non-numeric coordinate")
+        coordinates.append(float(value))
+    x, y, width, height = coordinates
     left = int(x * detect_width) + 2
     top = int(y * detect_height) + 2
     right = left + int(width * detect_width) - 4
@@ -497,9 +528,9 @@ def _crop_face_webp(
         )
         if crop.width <= 0 or crop.height <= 0:
             raise ValueError("Frigate face box is outside the event snapshot")
-        crop.thumbnail((192, 192), Image.Resampling.LANCZOS)
+        crop.thumbnail((_THUMBNAIL_EDGE, _THUMBNAIL_EDGE), Image.Resampling.LANCZOS)
         output = BytesIO()
-        crop.save(output, format="WEBP", quality=78, method=4)
+        crop.save(output, format="WEBP", quality=_WEBP_QUALITY, method=_WEBP_METHOD)
         return output.getvalue()
 
 
@@ -511,9 +542,9 @@ def _image_to_webp(image_bytes: bytes) -> bytes:
 
     with Image.open(BytesIO(image_bytes)) as image:
         image.load()
-        image.thumbnail((192, 192), Image.Resampling.LANCZOS)
+        image.thumbnail((_THUMBNAIL_EDGE, _THUMBNAIL_EDGE), Image.Resampling.LANCZOS)
         output = BytesIO()
-        image.save(output, format="WEBP", quality=78, method=4)
+        image.save(output, format="WEBP", quality=_WEBP_QUALITY, method=_WEBP_METHOD)
         return output.getvalue()
 
 
@@ -522,8 +553,6 @@ def async_register_gallery_view(hass: HomeAssistant) -> None:
     key = f"{DOMAIN}_frigate_gallery_view_registered"
     if hass.data.get(key):
         return
-
-    from homeassistant.components.http import HomeAssistantView
 
     class FrigateFaceGalleryView(HomeAssistantView):
         """Read recent face crops and apply a user-selected identity."""
@@ -535,9 +564,7 @@ def async_register_gallery_view(hass: HomeAssistant) -> None:
         async def get(self, request: Any, device_id: str) -> Any:
             manager = _manager_for_device(request.app["hass"], device_id)
             if manager is None:
-                return self.json(
-                    {"configured": False, "faces": [], "people": []}
-                )
+                return self.json({"configured": False, "faces": [], "people": []})
             try:
                 return self.json(await manager.async_gallery())
             except FrigateFaceError as exception:
@@ -546,27 +573,36 @@ def async_register_gallery_view(hass: HomeAssistant) -> None:
         async def post(self, request: Any, device_id: str) -> Any:
             manager = _manager_for_device(request.app["hass"], device_id)
             if manager is None:
-                return self.json({"error": "Face recognition is not configured"}, status_code=404)
+                return self.json(
+                    {"error": "Face recognition is not configured"}, status_code=404
+                )
             try:
                 body = await request.json()
-                if not isinstance(body, dict):
-                    raise FrigateFaceError("Invalid face identification request")
-                event_id = body.get("event_id")
-                name = body.get("name")
-                if not isinstance(event_id, str) or not isinstance(name, str):
-                    raise FrigateFaceError("Enter a person name for this face")
+            except ValueError as _exception:
+                return self.json({"error": "Invalid JSON request"}, status_code=400)
+            if not isinstance(body, dict):
+                return self.json(
+                    {"error": "Invalid face identification request"}, status_code=400
+                )
+            event_id = body.get("event_id")
+            name = body.get("name")
+            if not isinstance(event_id, str) or not isinstance(name, str):
+                return self.json(
+                    {"error": "Enter a person name for this face"}, status_code=400
+                )
+            try:
                 await manager.async_identify_face(event_id, name)
             except FrigateFaceError as exception:
                 return self.json({"error": str(exception)}, status_code=400)
-            except (ValueError, json.JSONDecodeError):
-                return self.json({"error": "Invalid JSON request"}, status_code=400)
             return self.json({"success": True})
 
     hass.http.register_view(FrigateFaceGalleryView())
     hass.data[key] = True
 
 
-def _manager_for_device(hass: HomeAssistant, device_id: str) -> FrigateFaceManager | None:
+def _manager_for_device(
+    hass: HomeAssistant, device_id: str
+) -> FrigateFaceManager | None:
     """Find the configured face manager for one AOSU device."""
     for entry in hass.config_entries.async_entries(DOMAIN):
         runtime = getattr(entry, "runtime_data", None)

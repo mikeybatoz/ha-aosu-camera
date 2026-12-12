@@ -109,7 +109,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             status = json.loads(STATUS_FILE.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        except OSError, json.JSONDecodeError:
             status = {"state": "preserved"}
         self._send(200, "text/html; charset=utf-8", page(status))
 
@@ -121,7 +121,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             length = min(int(self.headers.get("Content-Length", "0")), 2048)
             payload = json.loads(self.rfile.read(length))
-        except (ValueError, json.JSONDecodeError):
+        except ValueError, json.JSONDecodeError:
             self._send(400, "application/json", b'{"message":"Invalid request"}')
             return
         if not isinstance(payload, dict) or not secrets.compare_digest(
@@ -131,7 +131,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             status = json.loads(STATUS_FILE.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        except OSError, json.JSONDecodeError:
             status = {}
         if status.get("state") not in {"installed", "upgraded"}:
             self._send(409, "application/json", b'{"message":"No restart is needed"}')
@@ -164,7 +164,7 @@ class Handler(BaseHTTPRequestHandler):
                 b'{"message":"Supervisor rejected the restart request"}',
             )
             return
-        except (URLError, TimeoutError, OSError):
+        except URLError, TimeoutError, OSError:
             # A successful restart may cut the proxy connection before the
             # Supervisor response reaches this app.
             self._send(

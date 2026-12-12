@@ -6,6 +6,7 @@ import asyncio
 import base64
 import binascii
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -25,6 +26,11 @@ from .const import (
     CONF_AUDIO_CHANNELS,
     CONF_AUDIO_CODEC,
     CONF_AUDIO_SAMPLE_RATE,
+    CONF_FRIGATE_CAMERA_ID,
+    CONF_FRIGATE_DEVICE_ID,
+    CONF_FRIGATE_PASSWORD,
+    CONF_FRIGATE_URL,
+    CONF_FRIGATE_USERNAME,
     CONF_KEEP_CONNECTED,
     CONF_MOTION_SENSITIVITY,
     DEFAULT_AUDIO_CHANNELS,
@@ -32,18 +38,17 @@ from .const import (
     DEFAULT_AUDIO_SAMPLE_RATE,
     DEFAULT_KEEP_CONNECTED,
     DEFAULT_SCAN_INTERVAL_SECONDS,
-    CONF_FRIGATE_CAMERA_ID,
-    CONF_FRIGATE_DEVICE_ID,
-    CONF_FRIGATE_PASSWORD,
-    CONF_FRIGATE_URL,
-    CONF_FRIGATE_USERNAME,
     DOMAIN,
     LOGGER,
 )
 from .coordinator import TuyaIpcP2pDataUpdateCoordinator
 from .data import TuyaIpcP2pData
+from .frigate_faces import (
+    FrigateFaceConfig,
+    FrigateFaceManager,
+    async_register_gallery_view,
+)
 from .issues import async_clear_camera_issues
-from .frigate_faces import FrigateFaceManager, async_register_gallery_view
 from .options_flow import DEFAULT_MOTION_SENSITIVITY
 from .panel import async_register as async_register_aosu_panel
 from .panel import async_remove_entry as async_remove_aosu_panel_entry
@@ -71,6 +76,8 @@ SERVICE_START_AUDIO_TALK = "start_audio_talk"
 SERVICE_SEND_AUDIO_TALK_DATA = "send_audio_talk_data"
 SERVICE_STOP_AUDIO_TALK = "stop_audio_talk"
 _MAX_TALK_AUDIO_BYTES = 8192
+_ERROR_INVALID_TALK_AUDIO_BASE64 = "Talk audio must be valid base64 PCM"
+_ERROR_INVALID_TALK_AUDIO_PCM = "Talk audio must be 1-8192 even bytes of PCM16"
 _ERROR_UNKNOWN_DEVICE = "Unknown device"
 
 
@@ -190,19 +197,17 @@ async def async_setup_entry(
     frigate_device_id = str(entry.options.get(CONF_FRIGATE_DEVICE_ID, ""))
     frigate_url = str(entry.options.get(CONF_FRIGATE_URL, "")).strip()
     frigate_camera_id = str(entry.options.get(CONF_FRIGATE_CAMERA_ID, "")).strip()
-    if (
-        frigate_device_id in streams
-        and frigate_url
-        and frigate_camera_id
-    ):
+    if frigate_device_id in streams and frigate_url and frigate_camera_id:
         face_manager = FrigateFaceManager(
             hass,
             async_get_clientsession(hass),
-            device_id=frigate_device_id,
-            camera_id=frigate_camera_id,
-            base_url=frigate_url,
-            username=str(entry.options.get(CONF_FRIGATE_USERNAME, "")),
-            password=str(entry.options.get(CONF_FRIGATE_PASSWORD, "")),
+            FrigateFaceConfig(
+                device_id=frigate_device_id,
+                camera_id=frigate_camera_id,
+                base_url=frigate_url,
+                username=str(entry.options.get(CONF_FRIGATE_USERNAME, "")),
+                password=str(entry.options.get(CONF_FRIGATE_PASSWORD, "")),
+            ),
             store=Store(
                 hass,
                 1,
@@ -261,11 +266,9 @@ async def async_setup_entry(
         try:
             pcm = base64.b64decode(call.data["pcm"], validate=True)
         except (binascii.Error, ValueError) as exception:
-            raise HomeAssistantError(
-                "Talk audio must be valid base64 PCM"
-            ) from exception
+            raise HomeAssistantError(_ERROR_INVALID_TALK_AUDIO_BASE64) from exception
         if not pcm or len(pcm) > _MAX_TALK_AUDIO_BYTES or len(pcm) % 2:
-            raise HomeAssistantError("Talk audio must be 1–8192 even bytes of PCM16")
+            raise HomeAssistantError(_ERROR_INVALID_TALK_AUDIO_PCM)
         try:
             await stream.async_send_audio_talk_data(pcm)
         except Exception as exception:
@@ -295,7 +298,7 @@ async def async_setup_entry(
         ),
     )
     entry.async_on_unload(
-        lambda: hass.services.async_remove(DOMAIN, SERVICE_CAPTURE_AUDIO)
+        partial(hass.services.async_remove, DOMAIN, SERVICE_CAPTURE_AUDIO)
     )
     for service, handler, schema in (
         (
@@ -322,9 +325,7 @@ async def async_setup_entry(
         ),
     ):
         hass.services.async_register(DOMAIN, service, handler, schema=schema)
-        entry.async_on_unload(
-            lambda service=service: hass.services.async_remove(DOMAIN, service)
-        )
+        entry.async_on_unload(partial(hass.services.async_remove, DOMAIN, service))
 
     await coordinator.async_config_entry_first_refresh()
 

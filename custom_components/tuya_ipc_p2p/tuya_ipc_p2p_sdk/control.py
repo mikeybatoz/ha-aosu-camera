@@ -166,7 +166,7 @@ def audio_metadata_from_control_payload(payload: bytes) -> dict[str, JsonValue]:
     """Extract audio-related JSON fields without retaining arbitrary replies."""
     try:
         value: object = json.loads(payload.rstrip(b"\x00").decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
+    except (UnicodeDecodeError, json.JSONDecodeError) as _exception:
         return {}
 
     fields: dict[str, JsonValue] = {}

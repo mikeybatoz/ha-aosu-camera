@@ -535,8 +535,6 @@ class CameraStream:
                     and self.running
                 ):
                     await self.async_stop()
-        except asyncio.CancelledError:
-            raise
         finally:
             if self._talk_watchdog_task is asyncio.current_task():
                 self._talk_watchdog_task = None

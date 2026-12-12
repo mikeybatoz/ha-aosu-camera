@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from homeassistant.loader import Integration
 
-    from ..api import TuyaIpcP2pApiClient
     from ..aosu_event_monitor import AosuCloudEventMonitor
+    from ..api import TuyaIpcP2pApiClient
     from ..coordinator import TuyaIpcP2pDataUpdateCoordinator
     from ..frigate_faces import FrigateFaceManager
     from ..stream_server import TuyaIpcP2pStreamServer

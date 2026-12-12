@@ -80,7 +80,7 @@ def build_audio_talk_record(
     16 kHz, mono, 16-bit samples. The SDK sends data in 320-byte chunks.
     """
     if not pcm or len(pcm) > AUDIO_TALK_CHUNK_BYTES or len(pcm) % 2:
-        raise ValueError("Talk audio must be 1–320 even PCM bytes")
+        raise ValueError("Talk audio must be 1-320 even PCM bytes")
     if sample_rate != AUDIO_TALK_SAMPLE_RATE or channels != AUDIO_TALK_CHANNELS:
         raise ValueError("AOSU V8P talk audio currently requires 16 kHz mono PCM")
     if bit_width != AUDIO_TALK_BIT_WIDTH or audio_type != AUDIO_TALK_PCM_TYPE:
