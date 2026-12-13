@@ -157,10 +157,15 @@ in to AOSU, reads the linked Tuya username and country code from the response,
 then uses the entered password for the linked Tuya UID login. It does not
 extract a separate Tuya password from the AOSU app.
 
-**AOSU app profile:** AOSU linked login also needs shared app identity, separate
-from a user's password or session token. The loader accepts a profile packaged
-beside the gateway code; an existing private `/config/.aosu_tuya_profile.json`
-takes precedence. The current source checkout does not include that profile.
+**AOSU app profile:** AOSU-linked login also needs a compatible shared app
+identity/signing profile, separate from a user's password or session token.
+The public checkout intentionally excludes this private profile. The loader
+accepts a profile packaged beside the gateway code; an existing private
+`/config/.aosu_tuya_profile.json` takes precedence. A fresh install cannot use
+AOSU-linked login until an administrator supplies a compatible profile for the
+supported app version. Users with a separately supported Tuya/Smart Life
+account can turn off **Try AOSU linked login** and use standard Tuya login;
+that is not a substitute for an AOSU-only account.
 
 The APK provides useful package, version, SDK, certificate, and protocol
 metadata, but it has not been enough to regenerate the complete native signer
@@ -577,7 +582,10 @@ diagnostics.
 
 - A camera accepts one connection at a time, so Home Assistant and the Tuya
   app cannot use it at the same time.
-- Video only, with no sound and no camera controls.
+- Audible incoming conversation-2 audio is confirmed on the V8P, but the exact
+  wire-codec mapping and push-to-talk uplink remain model-dependent and are not
+  fully verified. Camera and chime controls appear only when exposed by the
+  device and account.
 - The motion sensor reacts to any change in the picture, not only to people or
   animals.
 - Tuya can change its cloud API or the video protocol at any time, which can
