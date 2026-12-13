@@ -76,6 +76,44 @@ async def test_camera_states_carry_the_online_flag(sdk):
     assert states["plug-1"]["online"] is False
 
 
+async def test_chime_discovery_only_keeps_reported_chime_datapoints(sdk):
+    base = TuyaDevice("base-1", "HomeBase", "sp", "local-key")
+    sdk.async_list_devices.return_value = [base, PLUG]
+    sdk.async_get_device_dps = AsyncMock(
+        return_value={
+            "dps": {
+                "155": {"value": 1},
+                "156": 3,
+                "157": {"value": 65},
+                "165": 2,
+                "149": True,
+            }
+        }
+    )
+
+    result = await _client().async_chime_devices()
+
+    assert result == {
+        "base-1": {
+            "device_id": "base-1",
+            "name": "HomeBase",
+            "category": "sp",
+            "datapoints": {"155": 1, "156": 3, "157": 65, "165": 2},
+        }
+    }
+    sdk.async_get_device_dps.assert_awaited_once_with("base-1")
+
+
+@pytest.mark.parametrize(
+    ("datapoint", "value"),
+    [("155", 2), ("156", 0), ("157", 101), ("165", 5)],
+)
+async def test_chime_dp_write_rejects_undocumented_values(sdk, datapoint, value):
+    with pytest.raises(ValueError, match="out of range"):
+        await _client().async_publish_chime_dp("base-1", datapoint, value)
+    sdk.async_publish_device_dps.assert_not_awaited()
+
+
 async def test_creating_a_stream_passes_the_sensitivity_through(sdk):
     assert _client().create_stream("cam-1", "key", 12) == "a-stream"
     sdk.create_camera_stream.assert_called_once_with(

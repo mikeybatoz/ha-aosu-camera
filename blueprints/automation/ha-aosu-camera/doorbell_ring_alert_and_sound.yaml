@@ -1,0 +1,56 @@
+blueprint:
+  name: AOSU doorbell ring alert and sound
+  description: >-
+    Send a Home Assistant notification and play selected media when this
+    integration reports a doorbell ring. The HomeBase's own paired chime is
+    configured separately in the AOSU Camera panel.
+  domain: automation
+  input:
+    doorbell_event:
+      name: AOSU doorbell event
+      description: Select the camera's Activity and doorbell event entity.
+      selector:
+        entity:
+          filter:
+            - integration: tuya_ipc_p2p
+              domain: event
+    notification_targets:
+      name: Notification target
+      description: Phone or other Home Assistant notification target.
+      selector:
+        target:
+          entity:
+            - domain: notify
+    notification_message:
+      name: Notification message
+      default: Someone rang the doorbell.
+      selector:
+        text:
+    sound:
+      name: Sound to play
+      description: Choose the media player and sound to play after the alert.
+      selector:
+        media:
+
+variables:
+  selected_sound: !input sound
+
+triggers:
+  - trigger: state
+    entity_id: !input doorbell_event
+    to: ring
+
+actions:
+  - action: notify.send_message
+    target: !input notification_targets
+    data:
+      message: !input notification_message
+  - action: media_player.play_media
+    target:
+      entity_id: "{{ selected_sound.entity_id }}"
+    data:
+      media_content_id: "{{ selected_sound.media_content_id }}"
+      media_content_type: "{{ selected_sound.media_content_type }}"
+
+mode: queued
+max: 5

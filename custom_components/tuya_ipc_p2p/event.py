@@ -59,7 +59,7 @@ class AosuActivityEventEntity(EventEntity):
     ) -> None:
         """Bind the event entity to the existing account-level monitor."""
         super().__init__()
-        self._attr_event_types = ["activity"]
+        self._attr_event_types = ["activity", "ring"]
         self._coordinator = coordinator
         self._device_id = device_id
         self._fallback_name = fallback_name
@@ -110,13 +110,24 @@ class AosuActivityEventEntity(EventEntity):
         )
 
     def _handle_event(self, event: AosuMotionEvent) -> None:
-        """Publish a distinct HA event for every newly observed activity record."""
+        """Separate an explicitly typed bell press from general activity."""
+        event_type = "ring" if _is_ring_event(event.event_types) else "activity"
         self._trigger_event(
-            "activity",
+            event_type,
             {
                 "event_time": self._monitor.last_event_at,
-                "aosu_event_type": event.event_types[0] if event.event_types else None,
+                "aosu_event_types": list(event.event_types),
                 "source": "aosu_cloud_event_index",
             },
         )
         self.async_write_ha_state()
+
+
+def _is_ring_event(event_types: tuple[str, ...]) -> bool:
+    """Recognize explicit ring labels without classifying ordinary motion."""
+    markers = ("doorbell", "ring", "bell_press", "button_press")
+    return any(
+        marker in event_type.casefold().replace("-", "_").replace(" ", "_")
+        for event_type in event_types
+        for marker in markers
+    )

@@ -105,13 +105,16 @@ awake or start a second client to work around unavailable event access.
    user's Google OAuth authorization and an application client configuration;
    use the narrow `drive.file` scope, resumable uploads, a retry queue, visible
    sync status, credential-safe logs, and configurable retention/upload policy.
-7. Capture a real doorbell press while idle and while a P2P session is active.
-   Add a ring event entity only after confirming its source and lifecycle.
+7. A provisional `ring` event type now shares the per-camera Activity event
+   entity when AOSU's event card explicitly labels a record as a doorbell/ring
+   press. Capture a real V8P press while idle and during P2P to confirm its
+   `uniformType`, source, and delivery delay before treating this as verified.
+   The panel links to an automation blueprint that sends a selected
+   notification and then plays selected media for each `ring` event.
 8. Verify the Activity event entity with an actual motion event while the
    battery camera's P2P session is stopped. Measure AOSU indexing delay and
    confirm account/service access. This is best-effort cloud metadata, not a
-   real-time push guarantee. Confirm doorbell-ring events separately before
-   labeling them as rings.
+   real-time push guarantee. Keep generic activity and doorbell ring distinct.
 9. Verify playback/live-view switching, clip completeness, audio, Drive sync,
    retention, and battery behavior on the user's Home Assistant host before
    publishing the feature.

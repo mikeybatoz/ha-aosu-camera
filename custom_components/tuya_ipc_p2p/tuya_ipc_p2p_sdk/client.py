@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 
     import aiohttp
 
+    from .json_types import JsonObject
     from .models import AccountSession, MqttIdentity, StreamConfig, TuyaDevice
 
 
@@ -139,6 +140,22 @@ class TuyaIpcP2pClient:
         return await self._async_with_session(
             lambda account: self._gateway.async_publish_wireless_wake_dp(
                 account, device_id
+            )
+        )
+
+    async def async_get_device_dps(self, device_id: str) -> JsonObject:
+        """Read cloud-reported datapoints without starting a camera stream."""
+        return await self._async_with_session(
+            lambda account: self._gateway.async_get_device_dps(account, device_id)
+        )
+
+    async def async_publish_device_dps(
+        self, device_id: str, datapoints: JsonObject
+    ) -> bool:
+        """Publish device settings without opening a P2P video session."""
+        return await self._async_with_session(
+            lambda account: self._gateway.async_publish_device_dps(
+                account, device_id, datapoints
             )
         )
 

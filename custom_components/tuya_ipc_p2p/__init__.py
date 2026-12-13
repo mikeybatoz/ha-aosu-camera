@@ -22,7 +22,9 @@ from homeassistant.loader import async_get_loaded_integration
 from .aosu_event_monitor import AosuCloudEventMonitor
 from .api import TuyaIpcP2pApiClient
 from .camera_health import TuyaIpcP2pCameraHealth
+from .chime import ChimeDataUpdateCoordinator
 from .const import (
+    CONF_AOSU_SERIAL,
     CONF_AUDIO_CHANNELS,
     CONF_AUDIO_CODEC,
     CONF_AUDIO_SAMPLE_RATE,
@@ -69,7 +71,10 @@ PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
     Platform.CAMERA,
     Platform.EVENT,
+    Platform.NUMBER,
+    Platform.SELECT,
     Platform.SENSOR,
+    Platform.SWITCH,
 ]
 SERVICE_CAPTURE_AUDIO = "capture_audio_packets"
 SERVICE_START_AUDIO_TALK = "start_audio_talk"
@@ -85,12 +90,19 @@ def _aosu_serial_for_camera(
     config: TuyaIpcP2pConfigData,
     camera: TuyaIpcP2pCameraConfig,
     configured_camera_count: int,
+    fallback_serial: object = None,
 ) -> str | None:
-    """Resolve a camera serial only when the persisted identity makes it unambiguous."""
+    """Resolve one AOSU serial from identity or the single-camera option."""
     identity = config.get("client_identity")
-    if not isinstance(identity, dict):
-        return None
     device_id = camera["device_id"]
+    if not isinstance(identity, dict):
+        return (
+            fallback_serial.strip()
+            if configured_camera_count == 1
+            and isinstance(fallback_serial, str)
+            and fallback_serial.strip()
+            else None
+        )
     raw_device_ids = identity.get("device_ids")
     device_ids = (
         {value for value in raw_device_ids if isinstance(value, str)}
@@ -107,6 +119,12 @@ def _aosu_serial_for_camera(
     ):
         # The AOSU playback API uses selected_device_id as its camera serial.
         return selected_device_id
+    if (
+        configured_camera_count == 1
+        and isinstance(fallback_serial, str)
+        and fallback_serial.strip()
+    ):
+        return fallback_serial.strip()
     return None
 
 
@@ -153,7 +171,10 @@ async def async_setup_entry(
     if config.get("login_with_uid"):
         for camera in config["cameras"]:
             serial_number = _aosu_serial_for_camera(
-                config, camera, len(config["cameras"])
+                config,
+                camera,
+                len(config["cameras"]),
+                entry.options.get(CONF_AOSU_SERIAL),
             )
             if serial_number is None:
                 continue
@@ -225,6 +246,9 @@ async def async_setup_entry(
         event_monitors=event_monitors,
         frigate_face_managers=frigate_face_managers,
     )
+    chime_coordinator = ChimeDataUpdateCoordinator(hass, client, entry)
+    entry.runtime_data.chime_coordinator = chime_coordinator
+    await chime_coordinator.async_refresh()
 
     async def async_capture_audio(call: ServiceCall) -> None:
         """Arm a short capture before the user opens Live View."""

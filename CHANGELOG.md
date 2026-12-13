@@ -24,6 +24,13 @@
   sections, and add Contact Us drafts for GitHub and the Home Assistant forum.
 - Add a dedicated GitHub contact issue form; drafts are copied for review and are
   never submitted automatically.
+- Add a dedicated Doorbell alerts & chime menu with cloud-reported HomeBase
+  volume, pairing, ringtone, and chime-selection controls, without opening a P2P
+  session. Add a single-camera serial option when the AOSU identity handoff did
+  not include the camera serial.
+- Expose explicitly labeled AOSU doorbell presses as a `ring` event and add an
+  automation blueprint that sends a chosen notification before playing selected
+  media on a Home Assistant media player.
 
 ### Limitations
 
@@ -32,6 +39,10 @@
   real-time push guarantee.
 - The Frigate blueprint requires an existing MQTT connection and Frigate camera
   configuration; it is not automatically installed or enabled.
+- HomeBase chime controls appear only for Tuya data points actually reported by
+  the account. The V8P has reported volume (DP 157), but pairing, ringtone, and
+  bell-selection data points have not been confirmed on this model. Ring-event
+  labels and delivery timing still need validation with a physical button press.
 - Face gallery requires Frigate MQTT, face recognition, retained event
   snapshots, and a Frigate camera mapped to the existing go2rtc stream. Face
   recognition itself must run on a CPU with AVX and AVX2; the Raspberry Pi 4

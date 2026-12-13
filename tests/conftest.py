@@ -40,6 +40,8 @@ def mock_api_client(camera_states, streams) -> Generator:
         instance.async_discover_cameras = AsyncMock(
             return_value=copy.deepcopy(ENTRY_DATA["cameras"])
         )
+        instance.async_chime_devices = AsyncMock(return_value={})
+        instance.async_publish_chime_dp = AsyncMock(return_value=True)
         instance.async_close = AsyncMock(return_value=None)
         instance.create_stream = create_stream
         yield instance

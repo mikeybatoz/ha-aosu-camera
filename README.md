@@ -35,6 +35,17 @@ Tuya can change at any time.
   event index can update motion while video is idle; use the motion sensor or
   per-camera Activity event entity in automations. Delivery depends on AOSU
   account access and indexing latency.
+- Use the panel's **Doorbell alerts & chime** menu for pairing, tone, bell
+  selection, and volume when the account reports the matching Tuya data points.
+  The Activity event entity exposes a distinct `ring` event when AOSU's cloud
+  event record explicitly identifies a button press. The HomeBase plays its
+  own paired chime; Home Assistant automations can use `ring` to send a phone
+  notification or play audio on another media player. The menu links to a
+  ready-to-configure automation blueprint that does both. The Tuya DP mapping
+  is documented for generic low-power doorbells and remains unverified on the
+  V8P. If the AOSU identity handoff did not include a camera serial, enter the
+  printed serial in integration options to enable AOSU event polling for a
+  single configured camera.
 - Review Frigate face snapshots in the Facial Recognition page below the camera
   card, then assign a known person or enroll a new name. Frigate analyzes the
   existing go2rtc stream; it does not start a second camera session or unlock
@@ -98,7 +109,11 @@ not open a second camera connection. The AOSU V8P talk profile is statically
 mapped to 16 kHz mono PCM16 from the app's reported audio parameters. The P2P
 uplink has not yet been confirmed against a live camera. Face snapshots and
 enrollment are available through the optional Frigate-backed page described
-below; doorbell ring history is not implemented.
+below. The **Doorbell alerts & chime** menu reads and writes only generic Tuya
+DPs reported by the account (155 pairing, 156 ringtone, 157 volume, 165 bell
+selection). AOSU event records with explicit doorbell/ring labels are exposed
+as `ring` events on the Activity entity; confirm the label and timing with a
+real V8P button press before relying on ring alerts.
 
 ## Requirements
 
@@ -344,7 +359,13 @@ existing supervised session. It does not create another P2P client or a second
 camera entity. The live page follows the AOSU-style dark blue layout, camera
 selector, live view, events, talk and settings sections. Events can come from
 AOSU's account event index while the camera is idle, or from live-frame motion
-detection while a stream is open. Doorbell-ring events remain separate.
+detection while a stream is open. Explicitly labeled doorbell press events are
+published as the `ring` type on the Activity event entity; this still needs a
+real V8P button-press capture to confirm AOSU's event label and timing. The
+Doorbell alerts & chime menu exposes pairing, ringtone, volume, and bell
+selection only when the linked account reports Tuya DPs 155/156/157/165. Its
+automation blueprint lets you choose a notification target and a Home Assistant
+media player/sound; the notification runs first, then the selected sound plays.
 
 The panel's Talk control captures microphone audio only while the user holds the
 button. It requests browser microphone permission, resamples to 16 kHz mono
