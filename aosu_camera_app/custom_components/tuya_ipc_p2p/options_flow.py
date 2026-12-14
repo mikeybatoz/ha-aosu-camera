@@ -10,6 +10,7 @@ from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.helpers import selector
 
 from .const import (
+    CONF_AOSU_SERIAL,
     CONF_AUDIO_CHANNELS,
     CONF_AUDIO_CODEC,
     CONF_AUDIO_SAMPLE_RATE,
@@ -49,6 +50,7 @@ class TuyaIpcP2pOptionsFlow(OptionsFlow):
 
         options = self.config_entry.options
         cameras = self.config_entry.data.get("cameras", [])
+        linked_aosu = bool(self.config_entry.data.get("login_with_uid"))
         camera_options = [
             selector.SelectOptionDict(
                 label=str(camera.get("name", camera.get("device_id", "Camera"))),
@@ -182,6 +184,16 @@ class TuyaIpcP2pOptionsFlow(OptionsFlow):
                             ],
                             mode=selector.SelectSelectorMode.DROPDOWN,
                         ),
+                    ),
+                    **(
+                        {
+                            vol.Optional(
+                                CONF_AOSU_SERIAL,
+                                default=options.get(CONF_AOSU_SERIAL, ""),
+                            ): selector.TextSelector()
+                        }
+                        if linked_aosu and len(cameras) == 1
+                        else {}
                     ),
                     vol.Optional(
                         CONF_FRIGATE_URL,

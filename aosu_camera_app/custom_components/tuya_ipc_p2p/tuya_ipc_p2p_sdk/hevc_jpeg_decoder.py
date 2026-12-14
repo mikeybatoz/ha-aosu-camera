@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import time
 from typing import TYPE_CHECKING
 
 from .const import LOGGER
@@ -11,12 +12,16 @@ from .const import LOGGER
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-_INPUT_QUEUE_SIZE = 4
+# Absorb short decoder/event-loop bursts while keeping queued video under a
+# second at the camera's observed ~16 fps cadence.
+_INPUT_QUEUE_SIZE = 12
+_FFMPEG_THREADS = 4
 _READ_CHUNK_BYTES = 65536
 _MAX_JPEG_BYTES = 16 << 20
 _RESTART_DELAY_SECONDS = 1.0
 _SHUTDOWN_GRACE_SECONDS = 2.0
 _MAX_STDERR_LINES_PER_PROCESS = 12
+_RATE_LOG_INTERVAL_SECONDS = 5.0
 
 
 def decoder_arguments() -> list[str]:
@@ -28,6 +33,12 @@ def decoder_arguments() -> list[str]:
         "error",
         "-f",
         "hevc",
+        # Keep HEVC decode and JPEG conversion parallel on the four-core Pi
+        # rather than increasing the input queue and making live video stale.
+        "-threads:v",
+        str(_FFMPEG_THREADS),
+        "-thread_type",
+        "frame",
         "-i",
         "pipe:0",
         "-an",
@@ -35,8 +46,12 @@ def decoder_arguments() -> list[str]:
         "setsar=1",
         "-c:v",
         "mjpeg",
+        "-threads:v",
+        str(_FFMPEG_THREADS),
         "-q:v",
         "5",
+        "-fps_mode",
+        "passthrough",
         "-f",
         "image2pipe",
         "pipe:1",
@@ -56,6 +71,11 @@ class HevcJpegDecoder:
         self._stopping = asyncio.Event()
         self._submitted_access_units = 0
         self._decoded_frames = 0
+        self._dropped_access_units = 0
+        self._interval_submitted = 0
+        self._interval_decoded = 0
+        self._interval_dropped = 0
+        self._last_rate_log_at = time.monotonic()
 
     async def async_start(self) -> None:
         """Start the decoder worker if it is not already running."""
@@ -71,9 +91,12 @@ class HevcJpegDecoder:
         if self._queue.full():
             with contextlib.suppress(asyncio.QueueEmpty):
                 self._queue.get_nowait()
+                self._dropped_access_units += 1
+                self._interval_dropped += 1
         with contextlib.suppress(asyncio.QueueFull):
             self._queue.put_nowait(access_unit)
             self._submitted_access_units += 1
+            self._interval_submitted += 1
             if (
                 self._submitted_access_units in (1, 100)
                 or self._submitted_access_units % 500 == 0
@@ -83,6 +106,31 @@ class HevcJpegDecoder:
                     self._submitted_access_units,
                     len(access_unit),
                 )
+        self._log_pipeline_rate_if_due()
+
+    def _log_pipeline_rate_if_due(self) -> None:
+        """Log bounded input/output/drop counters every five seconds."""
+        now = time.monotonic()
+        elapsed = now - self._last_rate_log_at
+        if elapsed < _RATE_LOG_INTERVAL_SECONDS:
+            return
+        LOGGER.warning(
+            "HEVC pipeline (%s s): submitted=%s decoded=%s queue=%s/%s "
+            "dropped=%s total_submitted=%s total_decoded=%s total_dropped=%s",
+            round(elapsed, 1),
+            self._interval_submitted,
+            self._interval_decoded,
+            self._queue.qsize(),
+            _INPUT_QUEUE_SIZE,
+            self._interval_dropped,
+            self._submitted_access_units,
+            self._decoded_frames,
+            self._dropped_access_units,
+        )
+        self._interval_submitted = 0
+        self._interval_decoded = 0
+        self._interval_dropped = 0
+        self._last_rate_log_at = now
 
     async def async_stop(self) -> None:
         """Stop the process and discard queued access units."""
@@ -183,6 +231,7 @@ class HevcJpegDecoder:
                 frame = bytes(buffer[: end + 2])
                 del buffer[: end + 2]
                 self._decoded_frames += 1
+                self._interval_decoded += 1
                 if self._decoded_frames == 1:
                     LOGGER.info(
                         "HEVC decoder produced its first JPEG frame (%s bytes)",

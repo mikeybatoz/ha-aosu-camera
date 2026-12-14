@@ -447,6 +447,36 @@ class GatewayClient:
         )
         return result is True
 
+    async def async_get_device_dps(
+        self, session: AccountSession, device_id: str
+    ) -> JsonObject:
+        """Read the last cloud-reported datapoints for one Tuya device."""
+        return await self._async_call_object(
+            "thing.m.device.dp.get",
+            "1.0",
+            {"devId": device_id},
+            session,
+        )
+
+    async def async_publish_device_dps(
+        self,
+        session: AccountSession,
+        device_id: str,
+        datapoints: JsonObject,
+    ) -> bool:
+        """Write selected datapoints using the same gateway call as camera wake."""
+        result = await self.async_call(
+            "thing.m.device.dp.publish",
+            "1.0",
+            {
+                "gwId": device_id,
+                "devId": device_id,
+                "dps": dump_json(dict(datapoints)).decode("utf-8"),
+            },
+            session,
+        )
+        return result is True
+
     async def async_list_devices(self, session: AccountSession) -> list[TuyaDevice]:
         """Return every device on the account, across all of its homes."""
         if self._aosu_linked:

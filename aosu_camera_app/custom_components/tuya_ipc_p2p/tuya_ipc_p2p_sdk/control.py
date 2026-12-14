@@ -106,6 +106,11 @@ def _uint32(value: int) -> bytes:
     return (value & 0xFFFFFFFF).to_bytes(4, "little")
 
 
+def build_audio_talk_params(session_index: int = 0) -> bytes:
+    """Build the SDK's GetAudioTalkParams command for one live session."""
+    return build_command(2, 0, 0x02, _uint32(session_index))
+
+
 def start_sequence(credential: str, username: str = AUTH_USERNAME) -> tuple[bytes, ...]:
     """
     Return the ordered channel-0 burst that brings the video up.
@@ -117,7 +122,7 @@ def start_sequence(credential: str, username: str = AUTH_USERNAME) -> tuple[byte
         build_auth(username, credential),
         build_command(0, 0, 0x0A, _uint32(0x00010001)),
         build_command(0, 0, 0x15, _CAPABILITY_PAYLOAD),
-        build_command(2, 0, 0x02, _uint32(0)),
+        build_audio_talk_params(session_index=0),
         build_command(0x00010004, 0, 0x09, _uint32(0) + _uint32(4)),
         build_command(0x00010003, 0, 0x06, _uint32(0) + _uint32(0)),
         build_command(0x00010005, 0, 0x00040006, _uint32(0) + _uint32(4)),

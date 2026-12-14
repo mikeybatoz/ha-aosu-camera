@@ -2,6 +2,8 @@
 
 ## 2.1.0 - Unreleased
 
+- Improve HEVC-to-JPEG playback on Raspberry Pi 4 with FFmpeg frame threading,
+  a bounded 12-access-unit queue, and five-second decoder/drop diagnostics.
 - Show AOSU-indexed activity in the existing motion sensor while video is idle.
 - Provide a per-camera Activity event entity for automations. Polling uses event
   metadata only and does not wake the camera or fetch cloud recordings.

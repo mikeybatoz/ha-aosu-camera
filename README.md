@@ -52,6 +52,9 @@ Tuya can change at any time.
   AOSU's paid cloud features.
 - Keep battery cameras asleep between views: cached dashboard previews do not
   wake the camera, and **Keep connected** remains an explicit option.
+- Use a Raspberry Pi-tuned HEVC decode path with FFmpeg frame threading and a
+  bounded input queue. Five-second decode/drop counters help diagnose playback
+  on the host.
 - Use press-and-hold push-to-talk from the sidebar panel. It sends microphone
   audio through the existing P2P session, without opening a second connection;
   the current V8P uplink profile still needs confirmation on a live camera.
@@ -500,7 +503,12 @@ The video does not depend on that check. The camera sends encrypted RTP
 messages through Tuya's relay. Home Assistant decrypts the messages, unwraps
 RTP payload type 95, and reassembles HEVC (H.265) NAL units into Annex-B access
 units. Its ffmpeg decodes those access units to JPEG for snapshots and motion
-detection. For HomeKit and players that need H.264 video, Home Assistant then
+detection. The decoder uses four FFmpeg threads and a 12-access-unit queue to
+absorb short scheduling bursts without allowing an unbounded backlog. It logs
+submitted, decoded, and dropped access-unit counts every five seconds. On the
+maintainer's Raspberry Pi 4 with the V8P, stable intervals have decoded about
+14–15 frames per second; temporary overload can still drop access units. For
+HomeKit and players that need H.264 video, Home Assistant then
 encodes the JPEG frames with ffmpeg only while something is watching; that
 local stream is served on loopback. When live audio is enabled, decrypted KCP
 conversation-2 records pass through the APK-derived AV record and RTP parsers.
@@ -555,6 +563,12 @@ the camera. Turn it off to share the camera with the app.
 **The picture stops and comes back.** The connection dropped and Home
 Assistant reconnected. A log line with `close_reason=12` means the camera
 was still holding the previous connection, and a later attempt gets through.
+
+**Live video looks choppy.** Check the `HEVC pipeline` counters in the Home
+Assistant log. `dropped` counts compressed HEVC access units discarded when the
+decoder queue fills; repeated increases mean the host briefly cannot keep up.
+The tested Pi 4/V8P path typically decodes about 14–15 frames per second when
+stable, but performance varies by host and camera stream.
 
 **A repair says the camera needs to be power cycled.** After 10 refused
 attempts in a row, these cameras stop answering anyone, the Tuya app included,

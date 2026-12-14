@@ -10,6 +10,7 @@ if TYPE_CHECKING:
 
     from ..aosu_event_monitor import AosuCloudEventMonitor
     from ..api import TuyaIpcP2pApiClient
+    from ..chime import ChimeDataUpdateCoordinator
     from ..coordinator import TuyaIpcP2pDataUpdateCoordinator
     from ..frigate_faces import FrigateFaceManager
     from ..stream_server import TuyaIpcP2pStreamServer
@@ -34,3 +35,4 @@ class TuyaIpcP2pData:
     streams: dict[str, CameraStream] = field(default_factory=dict)
     event_monitors: dict[str, AosuCloudEventMonitor] = field(default_factory=dict)
     frigate_face_managers: dict[str, FrigateFaceManager] = field(default_factory=dict)
+    chime_coordinator: ChimeDataUpdateCoordinator | None = None

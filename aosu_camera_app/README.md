@@ -38,3 +38,9 @@ browser refresh or Home Assistant restart. It does not store event media. The
 repository also includes an optional automation blueprint that briefly enables
 an existing Frigate camera through MQTT after an AOSU event, using the existing
 go2rtc restream and the integration's single camera session.
+
+The integration's HEVC decoder uses four FFmpeg threads and a bounded
+12-access-unit queue, with five-second submitted/decoded/drop counters in the
+Home Assistant log. On the maintainer's Raspberry Pi 4 and V8P, stable intervals
+have decoded about 14–15 frames per second; short overload bursts can still drop
+access units.

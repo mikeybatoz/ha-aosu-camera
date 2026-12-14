@@ -85,6 +85,7 @@
           "audio_codec": "Formato de áudio da conversa 2",
           "audio_sample_rate": "Taxa de amostragem do áudio",
           "audio_channels": "Canais de áudio",
+          "aosu_camera_serial": "Número de série da câmera AOSU (eventos)",
           "frigate_aosu_device_id": "Câmera AOSU para reconhecimento facial",
           "frigate_url": "URL do Frigate",
           "frigate_camera_id": "Nome da câmera no Frigate",
@@ -98,6 +99,7 @@
           "audio_codec": "Recebe o áudio da conversa 2 na sessão P2P existente e o muxa no vídeo ao vivo. O V8P testado reproduz áudio audível com PCM mono de 16 kHz. Pacotes capturados de 320 bytes perto de 100 por segundo apoiam esse perfil; o tipo RTP dinâmico 99 não é um mapeamento padronizado de codec. Não habilita áudio de retorno.",
           "audio_sample_rate": "Taxa assumida pelo FFmpeg para o formato recebido. O callback do V8P testado informa PCM mono de 16 kHz; o mapeamento RTP dinâmico continua sendo uma inferência.",
           "audio_channels": "Quantidade de canais assumida pelo FFmpeg para o formato bruto. O callback do V8P testado informa saída mono; outros modelos podem diferir.",
+          "aosu_camera_serial": "Necessário somente quando a identidade AOSU não inclui o número de série da câmera. Informe o número impresso na câmera. Isso ativa o monitor de eventos AOSU para uma única câmera configurada e não afeta o vídeo ao vivo.",
           "frigate_aosu_device_id": "Escolha a câmera AOSU vinculada ao Frigate. Usa o fluxo existente e não abre uma segunda sessão P2P.",
           "frigate_url": "Endereço base do Frigate, por exemplo http://frigate.local:5000. O Frigate deve receber esta câmera pelo fluxo go2rtc existente.",
           "frigate_camera_id": "A chave da câmera na configuração e nas mensagens MQTT do Frigate. Ative o reconhecimento facial e snapshots para esta câmera. O MQTT do Home Assistant deve conectar-se ao broker do Frigate.",
@@ -126,7 +128,25 @@
     },
     "event": {
       "activity": {
-        "name": "Atividade"
+        "name": "Atividade e campainha"
+      }
+    },
+    "switch": {
+      "chime_pairing": {
+        "name": "Campainha interna pareada"
+      }
+    },
+    "number": {
+      "chime_volume": {
+        "name": "Volume da campainha interna"
+      }
+    },
+    "select": {
+      "chime_tone": {
+        "name": "Toque da campainha interna"
+      },
+      "chime_selection": {
+        "name": "Seleção da campainha interna"
       }
     },
     "sensor": {

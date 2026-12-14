@@ -32,6 +32,15 @@
   automation blueprint that sends a chosen notification before playing selected
   media on a Home Assistant media player.
 
+### Performance
+
+- Thread the HEVC-to-JPEG decoder across four FFmpeg workers and use a bounded
+  12-access-unit queue to absorb short scheduling bursts without unbounded live
+  delay. Log submitted, decoded, and dropped access-unit counts every five
+  seconds for diagnosis. On the maintainer's Raspberry Pi 4/V8P, stable
+  intervals decode at about 14–15 frames per second; overload bursts can still
+  drop access units.
+
 ### Limitations
 
 - AOSU event indexing, account entitlement, and delivery latency have not yet

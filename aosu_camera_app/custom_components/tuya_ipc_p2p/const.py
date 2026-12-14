@@ -16,6 +16,7 @@ CONF_MOTION_SENSITIVITY = "motion_sensitivity"
 CONF_AUDIO_CODEC = "audio_codec"
 CONF_AUDIO_SAMPLE_RATE = "audio_sample_rate"
 CONF_AUDIO_CHANNELS = "audio_channels"
+CONF_AOSU_SERIAL = "aosu_camera_serial"
 CONF_FRIGATE_URL = "frigate_url"
 CONF_FRIGATE_USERNAME = "frigate_username"
 CONF_FRIGATE_PASSWORD = "frigate_password"  # noqa: S105 -- config key, not a secret value

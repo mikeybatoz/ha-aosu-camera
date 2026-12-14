@@ -85,6 +85,7 @@
           "audio_codec": "Conversation-2 audio format",
           "audio_sample_rate": "Audio sample rate",
           "audio_channels": "Audio channels",
+          "aosu_camera_serial": "AOSU camera serial (event access)",
           "frigate_aosu_device_id": "AOSU camera for face recognition",
           "frigate_url": "Frigate URL",
           "frigate_camera_id": "Frigate camera name",
@@ -98,6 +99,7 @@
           "audio_codec": "Receive conversation-2 audio in the existing P2P session and mux it into live video. The tested V8P is audible with PCM 16 kHz mono. Captured 320-byte packets near 100 packets/s support that profile; dynamic RTP type 99 is not a standardized codec mapping.",
           "audio_sample_rate": "Sample rate FFmpeg assumes for the selected receive format. The tested V8P callback reports 16 kHz mono PCM; its dynamic RTP payload mapping remains inferred.",
           "audio_channels": "Channel count FFmpeg assumes for the selected raw format. The tested V8P callback reports mono output; other models may differ.",
+          "aosu_camera_serial": "Only needed when an AOSU identity handoff did not include the camera serial. Enter the serial printed on the camera. This enables the AOSU cloud event monitor for a single configured camera; it does not affect live video.",
           "frigate_aosu_device_id": "Choose the AOSU camera to pair with Frigate. This uses the configured camera stream; it does not open a second P2P session.",
           "frigate_url": "Base address of your Frigate server. Frigate must receive this camera through the existing go2rtc stream.",
           "frigate_camera_id": "The camera key used in Frigate's configuration and MQTT messages. Enable Frigate face recognition and snapshots for this camera. Home Assistant MQTT must connect to Frigate's broker.",
@@ -126,7 +128,25 @@
     },
     "event": {
       "activity": {
-        "name": "Activity"
+        "name": "Activity and doorbell"
+      }
+    },
+    "switch": {
+      "chime_pairing": {
+        "name": "Indoor chime paired"
+      }
+    },
+    "number": {
+      "chime_volume": {
+        "name": "Indoor chime volume"
+      }
+    },
+    "select": {
+      "chime_tone": {
+        "name": "Indoor chime ringtone"
+      },
+      "chime_selection": {
+        "name": "Indoor chime selection"
       }
     },
     "sensor": {

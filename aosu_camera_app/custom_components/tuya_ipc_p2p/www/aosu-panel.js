@@ -13,6 +13,7 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
     this._tab = "devices";
     this._menuOpen = false;
     this._settingsPage = "";
+    this._chimeError = "";
     this._signature = "";
     this._generation = 0;
     this._motionStates = new Map();
@@ -47,6 +48,7 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
     this._talkStopPromise = undefined;
     this._talkError = "";
     this.shadowRoot.addEventListener("click", (event) => this._onClick(event));
+    this.shadowRoot.addEventListener("change", (event) => this._onChange(event));
     this.shadowRoot.addEventListener("pointerdown", (event) => this._onTalkPointerDown(event));
     this.shadowRoot.addEventListener("pointerup", (event) => this._onTalkPointerEnd(event));
     this.shadowRoot.addEventListener("pointercancel", (event) => this._onTalkPointerEnd(event));
@@ -597,6 +599,11 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
     } else if (target.dataset.action === "settings-menu") {
       this._settingsPage = target.dataset.page || "";
       this._updateState();
+    } else if (target.dataset.action === "chime-toggle") {
+      const entityId = target.dataset.entity;
+      if (!entityId || !this._hass) return;
+      const service = target.dataset.enabled === "true" ? "turn_off" : "turn_on";
+      void this._callChimeService("switch", service, { entity_id: entityId });
     } else if (target.dataset.action === "face-identify") {
       void this._identifyFace(target.dataset.eventId, target);
     } else if (target.dataset.action === "face-details") {
@@ -627,6 +634,34 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
         this._updateState();
         this._openMoreInfo(entityId);
       }
+    }
+  }
+
+  _onChange(event) {
+    const target = event.target;
+    if (!this._hass || !(target instanceof HTMLSelectElement || target instanceof HTMLInputElement)) return;
+    if (target.dataset.chimeSelect) {
+      void this._callChimeService("select", "select_option", {
+        entity_id: target.dataset.chimeSelect,
+        option: target.value,
+      });
+    } else if (target.dataset.chimeVolume) {
+      void this._callChimeService("number", "set_value", {
+        entity_id: target.dataset.chimeVolume,
+        value: Number(target.value),
+      });
+    }
+  }
+
+  async _callChimeService(domain, service, data) {
+    try {
+      await this._hass.callService(domain, service, data);
+      this._chimeError = "";
+      this._updateState();
+    } catch (error) {
+      this._chimeError = "The HomeBase did not accept that setting. Check its connection and try again.";
+      this._updateState();
+      console.warn("AOSU chime setting failed", error);
     }
   }
 
@@ -1068,7 +1103,7 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
         (motion?.state === "on" ? "Motion detected" : "No recent activity") +
         '</div><div class="detail">' +
         (motion?.attributes.aosu_cloud_events_available
-          ? "AOSU cloud activity checks are active; delivery can be delayed by cloud indexing"
+        ? "AOSU cloud event checks are active; button presses appear as ring events when the event record identifies them"
           : motion?.attributes.live_frame_detection
             ? "Live frame-change detection · updated " + esc(new Date(motion.last_changed).toLocaleTimeString())
             : "Standby alerts require AOSU linked login and event access") +
@@ -1077,7 +1112,7 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
 
     const motionNote = this.shadowRoot.querySelector(".motion-note");
     if (motionNote) motionNote.innerHTML =
-      "<strong>Motion:</strong> " +
+        "<strong>Motion:</strong> " +
       (motion?.state === "on"
         ? motion.attributes.last_aosu_event_at
           ? "AOSU reported camera activity. "
@@ -1100,6 +1135,7 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
         ["alarm", "shield-alert-outline", "Auto alarm", "Alarm controls and event notifications"],
         ["detection", "motion-sensor", "Detection", "Motion activity and detection status"],
         ["audio_video", "video-outline", "Audio & video", "Live sound, talkback, and stream status"],
+        ["ring", "doorbell-video", "Doorbell alerts & chime", "Ring events, HomeBase pairing, tone, and volume"],
         ["notifications", "bell-outline", "Notifications", "Home Assistant alert and automation setup"],
         ["battery", "battery-medium", "Battery management", "Battery state reported by the camera"],
         ["storage", "sd", "Storage & recording", "Recording and storage entities"],
@@ -1127,7 +1163,7 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
       settingsDetail.hidden = !activePage;
       const titles = {
         alarm: "Auto alarm", detection: "Detection", audio_video: "Audio & video",
-        notifications: "Notifications", battery: "Battery management", storage: "Storage & recording",
+        ring: "Doorbell alerts & chime", notifications: "Notifications", battery: "Battery management", storage: "Storage & recording",
         image: "Image flip", time: "Time system", schedule: "Schedules", privacy: "Privacy",
         facial_recognition: "Facial recognition",
         firmware: "Firmware", device: "Device information", thirdparty: "Third-party services",
@@ -1156,6 +1192,45 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
       } else if (activePage === "notifications") {
         body = entityRow("bell-outline", "Home Assistant alerts", "Use automations with the camera's available entities", "Available");
         explanation = "Use the Motion sensor for a held state or the Activity event entity for every newly indexed camera event. Home Assistant automations can send notifications.";
+      } else if (activePage === "ring") {
+        const chimeEntities = Object.values(this._hass?.states || {}).filter((state) => state.attributes.chime_control);
+        const pairings = chimeEntities.filter((state) => state.entity_id.startsWith("switch.") && Number(state.attributes.tuya_dp) === 155);
+        const tones = chimeEntities.filter((state) => state.entity_id.startsWith("select.") && Number(state.attributes.tuya_dp) === 156);
+        const volumes = chimeEntities.filter((state) => state.entity_id.startsWith("number.") && Number(state.attributes.tuya_dp) === 157);
+        const bells = chimeEntities.filter((state) => state.entity_id.startsWith("select.") && Number(state.attributes.tuya_dp) === 165);
+        const activity = this._deviceEntities("event", camera?.attributes?.device_id)
+          .find((state) => Array.isArray(state.attributes.recent_events));
+        const ringEvents = (activity?.attributes.recent_events || []).filter((item) =>
+          Array.isArray(item.event_types) && item.event_types.some((type) => /doorbell|ring|bell_press|button_press/i.test(String(type))));
+        const heading = '<div class="notice"><strong>Ring activity:</strong> ' +
+          (ringEvents.length ? esc(ringEvents[0].event_time || "Received") : "No press reported yet") +
+          '. The Activity event entity exposes a <code>ring</code> type for automations to send a notification or play audio on a media player.</div>' +
+          (this._chimeError ? '<div class="notice"><strong>Chime setting:</strong> ' + esc(this._chimeError) + '</div>' : "");
+        const eventRow = activity
+          ? entityRow("bell-alert", "Home Assistant ring alert", activity.entity_id, activity.attributes.last_event_type || "Waiting for a ring")
+          : entityRow("bell-alert", "Home Assistant ring alert", "Add the camera serial in integration options if the AOSU identity handoff did not include it", "Not set up");
+        const pairingRows = pairings.length
+          ? pairings.map((pairing) => '<div class="row"><span class="row-icon"><ha-icon icon="mdi:access-point"></ha-icon></span><span class="copy"><span class="row-title">' +
+            esc(pairing.attributes.friendly_name || "Indoor chime pairing") + '</span><span class="detail">' +
+            esc(pairing.state === "on" ? "Paired" : "Not paired") + '</span></span><button class="face-save" data-action="chime-toggle" data-entity="' +
+            esc(pairing.entity_id) + '" data-enabled="' + String(pairing.state === "on") + '">' + (pairing.state === "on" ? "Unpair" : "Pair") + '</button></div>').join("")
+          : entityRow("access-point", "Indoor chime pairing", "The device did not report Tuya DP 155", "Not exposed");
+        const selectRow = (entity, label) => entity
+          ? '<label class="row"><span class="row-icon"><ha-icon icon="mdi:music-note"></ha-icon></span><span class="copy"><span class="row-title">' +
+            esc(label) + '</span><span class="detail">' + esc(entity.attributes.friendly_name || entity.entity_id) +
+            '</span></span><select class="face-person-select" data-chime-select="' + esc(entity.entity_id) + '">' +
+            (entity.attributes.options || []).map((option) => '<option value="' + esc(option) + '"' + (String(option) === entity.state ? " selected" : "") + '>' + esc(option) + '</option>').join("") +
+            '</select></label>'
+          : "";
+        const volumeRows = volumes.length ? volumes.map((volume) =>
+          '<label class="row"><span class="row-icon"><ha-icon icon="mdi:volume-high"></ha-icon></span><span class="copy"><span class="row-title">HomeBase volume</span><span class="detail">' +
+            esc(volume.attributes.friendly_name || volume.entity_id) + '</span></span><input type="range" min="' + esc(volume.attributes.min || 0) + '" max="' +
+            esc(volume.attributes.max || 100) + '" step="' + esc(volume.attributes.step || 1) + '" value="' + esc(volume.state) + '" data-chime-volume="' + esc(volume.entity_id) + '"></label>'
+        ).join("") : entityRow("volume-high", "HomeBase volume", "The device did not report Tuya DP 157", "Not exposed");
+        const selectRows = tones.map((entity) => selectRow(entity, "Ringtone"))
+          .concat(bells.map((entity) => selectRow(entity, "Chime selection"))).join("");
+        body = heading + eventRow + pairingRows + selectRows + volumeRows;
+        explanation = "The V8P HomeBase is the physical indoor chime and plays its paired tone locally. These settings appear only when the account reports the matching Tuya data points. Import the ring automation to send a Home Assistant notification and play a chosen sound on a media player when an explicit ring event arrives.";
       } else if (activePage === "battery") {
         const battery = deviceStates.find((state) => /battery/i.test(state.attributes.friendly_name || state.entity_id));
         body = battery ? entityRow("battery-medium", battery.attributes.friendly_name || "Battery", "Reported by the camera", battery.state + (battery.attributes.unit_of_measurement || ""))
@@ -1202,7 +1277,8 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
       }
       if (rows) rows.innerHTML = body;
       if (note) note.innerHTML = '<strong>About this menu:</strong> ' + esc(explanation) +
-        (["device", "audio_video", "thirdparty"].includes(activePage) ? ' <a href="/config/integrations" target="_top">Open integration settings</a>.' : "");
+        (["ring", "device", "audio_video", "thirdparty"].includes(activePage) ? ' <a href="/config/integrations" target="_top">Open integration settings</a>.' : "") +
+        (activePage === "ring" ? ' <a href="https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fmikeybatoz%2Fha-aosu-camera%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fha-aosu-camera%2Fdoorbell_ring_alert_and_sound.yaml" target="_top">Set up ring alert and sound</a> · <a href="/config/automation/dashboard" target="_top">Open automations</a>.' : "");
       this._syncFaceGallery(deviceId, activePage === "facial_recognition");
     }
 
@@ -1348,6 +1424,6 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
   }
 }
 
-if (!customElements.get("tuya-ipc-p2p-aosu-panel-v212")) {
-  customElements.define("tuya-ipc-p2p-aosu-panel-v212", TuyaIpcP2pAosuPanel);
+if (!customElements.get("tuya-ipc-p2p-aosu-panel-v214")) {
+  customElements.define("tuya-ipc-p2p-aosu-panel-v214", TuyaIpcP2pAosuPanel);
 }

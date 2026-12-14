@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import TYPE_CHECKING
 
+from .const import LOGGER
 from .exceptions import (
     TuyaIpcP2pApiClientAuthenticationError,
     TuyaIpcP2pApiClientCommunicationError,
@@ -36,6 +38,10 @@ from .tuya_ipc_p2p_sdk.aosu_cloud import (
     AosuPlaybackInfo,
     async_aosu_playback_info,
 )
+
+_CHIME_DP_IDS = frozenset({"155", "156", "157", "165"})
+_ERROR_UNSUPPORTED_CHIME_DP = "Unsupported chime datapoint"
+_ERROR_CHIME_DP_RANGE = "Chime datapoint value is out of range"
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable
@@ -193,6 +199,79 @@ class TuyaIpcP2pApiClient:
             if device.device_id in device_ids
         }
 
+    async def async_chime_devices(self) -> dict[str, dict[str, object]]:
+        """
+        Discover devices that actually report one of Tuya's chime DPs.
+
+        AOSU accounts can expose the indoor HomeBase separately from its
+        doorbell. Probe account devices at a low rate and create controls only
+        for devices that report the documented chime datapoints. This reads
+        cloud state only; it does not wake a camera or open a P2P stream.
+        """
+        devices: list[TuyaDevice] = await self._async_guarded(
+            self._client.async_list_devices(),
+        )
+        candidates = [
+            device
+            for device in devices
+            if device.category.casefold() in {"sp", "ipc"}
+            or any(
+                token in device.name.casefold()
+                for token in ("doorbell", "homebase", "home base", "chime", "station")
+            )
+        ]
+        semaphore = asyncio.Semaphore(4)
+
+        async def read(device: TuyaDevice) -> tuple[str, dict[str, object]] | None:
+            async with semaphore:
+                try:
+                    response = await self._async_guarded(
+                        self._client.async_get_device_dps(device.device_id)
+                    )
+                except TuyaIpcP2pApiClientError as exception:
+                    # A non-chime camera may not support this endpoint. Keep
+                    # the optional settings scan from affecting video setup.
+                    LOGGER.debug(
+                        "Could not read optional DP state for an account device (%s)",
+                        type(exception).__name__,
+                    )
+                    return None
+            datapoints = _reported_datapoints(response)
+            chime_values = {
+                datapoint: value
+                for datapoint, value in datapoints.items()
+                if datapoint in _CHIME_DP_IDS
+            }
+            if not chime_values:
+                return None
+            return device.device_id, {
+                "device_id": device.device_id,
+                "name": device.name,
+                "category": device.category,
+                "datapoints": chime_values,
+            }
+
+        results = await asyncio.gather(*(read(device) for device in candidates))
+        return {item[0]: item[1] for item in results if item is not None}
+
+    async def async_publish_chime_dp(
+        self, device_id: str, datapoint: str, value: int
+    ) -> bool:
+        """Write one supported chime setting to its reported Tuya device."""
+        if datapoint not in _CHIME_DP_IDS:
+            raise ValueError(_ERROR_UNSUPPORTED_CHIME_DP)
+        valid_ranges = {
+            "155": range(2),
+            "156": range(1, 5),
+            "157": range(101),
+            "165": range(5),
+        }
+        if value not in valid_ranges[datapoint]:
+            raise ValueError(_ERROR_CHIME_DP_RANGE)
+        return await self._async_guarded(
+            self._client.async_publish_device_dps(device_id, {datapoint: value})
+        )
+
     def create_stream(
         self,
         device_id: str,
@@ -248,3 +327,36 @@ class TuyaIpcP2pApiClient:
         except TuyaIpcP2pError as exception:
             message = f"Failed to talk to the Tuya cloud: {exception}"
             raise TuyaIpcP2pApiClientError(message) from exception
+
+
+def _reported_datapoints(response: dict[str, object]) -> dict[str, object]:
+    """Normalize the map and list forms returned by Tuya's DP query endpoint."""
+    raw: object = response.get("dps", response.get("dpList", response))
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except json.JSONDecodeError:
+            return {}
+    if isinstance(raw, list):
+        values: dict[str, object] = {}
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            datapoint = item.get("dpId", item.get("dp_id", item.get("id")))
+            value = item.get("value")
+            if datapoint is not None and isinstance(datapoint, (str, int)):
+                values[str(datapoint)] = value
+        return values
+    if not isinstance(raw, dict):
+        return {}
+    values = {}
+    for datapoint, raw_value in raw.items():
+        if not isinstance(datapoint, str):
+            continue
+        value = (
+            raw_value["value"]
+            if isinstance(raw_value, dict) and "value" in raw_value
+            else raw_value
+        )
+        values[datapoint] = value
+    return values
