@@ -17,14 +17,14 @@ dev = [
     "aiomqtt>=2.0",
     "cryptography>=44.0",
     "ha-ffmpeg==3.2.2",
-    "home-assistant-frontend==20260729.7",
+    "home-assistant-frontend==20261125.5",
     "homeassistant==2026.8.2",
     "pre-commit==4.7.0",
     "pytest-homeassistant-custom-component==0.13.356",
     "pyturbojpeg==2.6.1",
 ]
 lint = [
-    "ruff==0.17.6",
+    "ruff==0.17.7",
     "mypy==2.4.1",
 ]
 
