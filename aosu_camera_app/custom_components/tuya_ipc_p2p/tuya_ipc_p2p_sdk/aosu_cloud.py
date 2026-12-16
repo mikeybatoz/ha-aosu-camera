@@ -113,6 +113,16 @@ class AosuMotionEvent:
     event_types: tuple[str, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class AosuDeviceLink:
+    """AOSU device identity and its linked Tuya/HomeBase identities."""
+
+    serial_number: str
+    base_serial_number: str = ""
+    tuya_device_id: str = ""
+    model: str = ""
+
+
 async def async_aosu_playback_info(
     credentials: AosuCredentials,
     serial_number: str,
@@ -270,6 +280,40 @@ class AosuCloudClient:
             raise AosuApiConnectionError from error
         _check_response(payload)
         return payload
+
+    async def async_get_device_links(
+        self, account: AosuLogin
+    ) -> tuple[AosuDeviceLink, ...]:
+        """Read the APK's AOSU inventory, including baseSn and snCoop links."""
+        payload = await self._post_json("/v1/dev/getList", account)
+        rows = next(
+            (
+                item.get("list")
+                for item in _walk(payload)
+                if isinstance(item, dict) and isinstance(item.get("list"), list)
+            ),
+            None,
+        )
+        if rows is None:
+            raise AosuApiResponseError
+        links: list[AosuDeviceLink] = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            serial = _as_string(row.get("sn"))
+            if not serial:
+                continue
+            links.append(
+                AosuDeviceLink(
+                    serial_number=serial,
+                    base_serial_number=_as_string(row.get("baseSn")),
+                    # The APK serializes GzDeviceInfo.cpDeviceId as snCoop,
+                    # then joins it to Tuya PlatformDeviceInfo.cpDeviceId.
+                    tuya_device_id=_as_string(row.get("snCoop")),
+                    model=_as_string(row.get("model")),
+                )
+            )
+        return tuple(links)
 
     async def async_get_playback_info(
         self,

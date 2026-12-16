@@ -138,12 +138,18 @@
     },
     "number": {
       "chime_volume": {
-        "name": "Volume da campainha interna"
+        "name": "Volume da campainha do dispositivo"
+      },
+      "homebase_volume": {
+        "name": "Volume da HomeBase"
       }
     },
     "select": {
       "chime_tone": {
-        "name": "Toque da campainha interna"
+        "name": "Toque do dispositivo"
+      },
+      "homebase_tone": {
+        "name": "Toque da HomeBase"
       },
       "chime_selection": {
         "name": "Seleção da campainha interna"

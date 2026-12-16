@@ -9,11 +9,15 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .chime import ChimeDataUpdateCoordinator, ChimeDeviceState
+from .chime import (
+    ChimeDataUpdateCoordinator,
+    ChimeDeviceState,
+    async_add_chime_entities,
+)
 from .const import DOMAIN, MANUFACTURER, MODEL
 
-_ERROR_CHIME_PAIR_REJECTED = "The device did not accept the chime-pair request"
-_ERROR_CHIME_UNPAIR_REJECTED = "The device did not accept the chime-unpair request"
+_ERROR_CHIME_PAIR_REJECTED = "Could not send the chime-pair request"
+_ERROR_CHIME_UNPAIR_REJECTED = "Could not send the chime-unpair request"
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -31,10 +35,15 @@ async def async_setup_entry(
     coordinator = entry.runtime_data.chime_coordinator
     if coordinator is None:
         return
-    async_add_entities(
-        TuyaIpcP2pChimePairingSwitch(coordinator, state)
-        for state in (coordinator.data or {}).values()
-        if "155" in state["datapoints"]
+    async_add_chime_entities(
+        coordinator,
+        entry,
+        async_add_entities,
+        lambda state: (
+            [TuyaIpcP2pChimePairingSwitch(coordinator, state)]
+            if "155" in state["datapoints"]
+            else []
+        ),
     )
 
 
@@ -75,7 +84,14 @@ class TuyaIpcP2pChimePairingSwitch(
     @property
     def extra_state_attributes(self) -> dict[str, object]:
         """Mark the entity as an indoor-chime setting for the panel."""
-        return {"device_id": self._device_id, "tuya_dp": 155, "chime_control": True}
+        return {
+            "device_id": self._device_id,
+            "linked_camera_ids": (self.coordinator.data or {}).get(
+                self._device_id, {}
+            ).get("linked_camera_ids", []),
+            "tuya_dp": 155,
+            "chime_control": True,
+        }
 
     @property
     def device_info(self) -> DeviceInfo:

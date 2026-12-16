@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
 from datetime import timedelta
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, NotRequired, TypedDict
 
+from homeassistant.helpers.entity import Entity
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import DOMAIN, LOGGER
@@ -17,6 +20,33 @@ if TYPE_CHECKING:
     from .data import TuyaIpcP2pConfigEntry
 
 
+def async_add_chime_entities(
+    coordinator: ChimeDataUpdateCoordinator,
+    config_entry: TuyaIpcP2pConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+    create_entities: Callable[[ChimeDeviceState], Iterable[Entity]],
+) -> None:
+    """Add matching chime entities now and as optional cloud DPs appear later."""
+    added_unique_ids: set[str] = set()
+
+    def _add_reported_entities() -> None:
+        new_entities: list[Entity] = []
+        for state in (coordinator.data or {}).values():
+            for entity in create_entities(state):
+                unique_id = entity.unique_id
+                if unique_id is None or unique_id in added_unique_ids:
+                    continue
+                added_unique_ids.add(unique_id)
+                new_entities.append(entity)
+        if new_entities:
+            async_add_entities(new_entities)
+
+    config_entry.async_on_unload(
+        coordinator.async_add_listener(_add_reported_entities)
+    )
+    _add_reported_entities()
+
+
 class ChimeDeviceState(TypedDict):
     """Only the public identity and supported chime DPs for one account device."""
 
@@ -24,6 +54,7 @@ class ChimeDeviceState(TypedDict):
     name: str
     category: str
     datapoints: dict[str, object]
+    linked_camera_ids: NotRequired[list[str]]
 
 
 class ChimeDataUpdateCoordinator(DataUpdateCoordinator[dict[str, ChimeDeviceState]]):
@@ -65,28 +96,33 @@ class ChimeDataUpdateCoordinator(DataUpdateCoordinator[dict[str, ChimeDeviceStat
                 name=str(state.get("name") or device_id),
                 category=str(state.get("category") or ""),
                 datapoints=dict(state.get("datapoints") or {}),
+                linked_camera_ids=list(state.get("linked_camera_ids") or []),
             )
             for device_id, state in devices.items()
         }
 
-    async def async_publish(self, device_id: str, datapoint: str, value: int) -> bool:
-        """Send a setting and refresh or update its reported Home Assistant state."""
+    async def async_publish(
+        self,
+        device_id: str,
+        datapoint: str,
+        value: int,
+        *,
+        selection_key: str | None = None,
+    ) -> bool:
+        """Send a setting, then refresh from the device's reported DP state."""
+        if datapoint in {"124", "234"}:
+            state = (self.data or {}).get(device_id)
+            tone_data = state["datapoints"].get(datapoint) if state else None
+            key = "s" if datapoint == "124" else selection_key
+            tone_ids = tone_data.get(key) if isinstance(tone_data, dict) else None
+            if not isinstance(tone_ids, list) or value not in tone_ids:
+                raise ValueError("Selected chime tone was not reported by the device")
         accepted = await self._client.async_publish_chime_dp(
-            device_id, datapoint, value
+            device_id, datapoint, value, selection_key=selection_key
         )
-        if not accepted:
-            return False
-        if datapoint == "155":
-            # Pairing is a device-side operation with a returned result. Do
-            # not optimistically claim it succeeded before the device reports
-            # its new paired state.
+        if accepted:
+            # Tuya DPs are send-and-report. A successful cloud publish is not
+            # proof that the physical chime accepted the setting; use the
+            # reported value instead of making HA state optimistic.
             await self.async_request_refresh()
-            return True
-        devices = dict(self.data or {})
-        state = devices.get(device_id)
-        if state is not None:
-            datapoints = dict(state["datapoints"])
-            datapoints[datapoint] = value
-            devices[device_id] = {**state, "datapoints": datapoints}
-            self.async_set_updated_data(devices)
-        return True
+        return accepted

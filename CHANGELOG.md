@@ -1,5 +1,22 @@
 # Changelog
 
+## [2.1.1] - 2026-12-16
+
+### Doorbell and HomeBase chimes
+
+- Resolve AOSU camera and HomeBase links through the account inventory so each
+  doorbell's chime menu shows its own controls.
+- Add V8P HomeBase volume (DP 232) and HomeBase/doorbell tone selection
+  (DP 234), plus H2L HomeBase volume and tone controls (DPs 123/124) when
+  reported by the device. Keep generic Tuya controls available when reported.
+- Add Ring Studio presets and WAV previews/downloads for Home Assistant media
+  playback. Custom uploads to the physical HomeBase or doorbell remain exploratory.
+- Refresh the bundled app integration and correct exception handling in the
+  app installer and ingress server.
+
+The model mappings come from APK inspection. Physical tone changes and ring
+delivery still require confirmation on each supported device.
+
 ## [2.1.0] - Unreleased
 
 ### Features

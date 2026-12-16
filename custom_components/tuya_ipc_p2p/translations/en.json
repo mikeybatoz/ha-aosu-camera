@@ -138,12 +138,18 @@
     },
     "number": {
       "chime_volume": {
-        "name": "Indoor chime volume"
+        "name": "Device chime volume"
+      },
+      "homebase_volume": {
+        "name": "HomeBase volume"
       }
     },
     "select": {
       "chime_tone": {
-        "name": "Indoor chime ringtone"
+        "name": "Device ringtone"
+      },
+      "homebase_tone": {
+        "name": "HomeBase ringtone"
       },
       "chime_selection": {
         "name": "Indoor chime selection"

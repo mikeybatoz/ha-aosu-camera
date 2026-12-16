@@ -9,12 +9,16 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .chime import ChimeDataUpdateCoordinator, ChimeDeviceState
+from .chime import (
+    ChimeDataUpdateCoordinator,
+    ChimeDeviceState,
+    async_add_chime_entities,
+)
 from .const import DOMAIN, MANUFACTURER, MODEL
 
 _CHIME_VOLUME_MAX = 100
 _ERROR_CHIME_VOLUME_RANGE = "Chime volume must be a whole number from 0 to 100"
-_ERROR_CHIME_VOLUME_REJECTED = "The chime did not accept the volume setting"
+_ERROR_CHIME_VOLUME_REJECTED = "Could not send the chime volume setting"
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -28,47 +32,67 @@ async def async_setup_entry(
     entry: TuyaIpcP2pConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Create volume controls only for devices that report DP 157."""
+    """Create volume controls for reported AOSU HomeBase/camera DPs."""
     coordinator = entry.runtime_data.chime_coordinator
     if coordinator is None:
         return
-    async_add_entities(
-        TuyaIpcP2pChimeVolumeNumber(coordinator, state)
-        for state in (coordinator.data or {}).values()
-        if "157" in state["datapoints"]
+    async_add_chime_entities(
+        coordinator,
+        entry,
+        async_add_entities,
+        lambda state: (
+            [
+                TuyaIpcP2pChimeVolumeNumber(coordinator, state, datapoint)
+                for datapoint in ("123", "157", "232")
+                if datapoint in state["datapoints"]
+            ]
+        ),
     )
 
 
 class TuyaIpcP2pChimeVolumeNumber(
     CoordinatorEntity[ChimeDataUpdateCoordinator], NumberEntity
 ):
-    """Control the HomeBase chime volume on devices reporting DP 157."""
+    """Control a volume DP reported by an AOSU device or HomeBase."""
 
     _attr_has_entity_name = True
-    _attr_translation_key = "chime_volume"
     _attr_native_min_value = 0
     _attr_native_max_value = 100
     _attr_native_step = 1
     _attr_mode = NumberMode.SLIDER
 
     def __init__(
-        self, coordinator: ChimeDataUpdateCoordinator, state: ChimeDeviceState
+        self,
+        coordinator: ChimeDataUpdateCoordinator,
+        state: ChimeDeviceState,
+        datapoint: str,
     ) -> None:
         """Bind the volume control to the reported device."""
         super().__init__(coordinator)
         self._device_id = state["device_id"]
         self._fallback_name = state["name"]
+        self._datapoint = datapoint
+        self._attr_translation_key = (
+            "homebase_volume" if datapoint in {"123", "232"} else "chime_volume"
+        )
 
     @property
     def unique_id(self) -> str:
         """Return a stable volume control id."""
-        return f"{self._device_id}_chime_volume"
+        suffix = {
+            "123": "homebase_volume",
+            "157": "chime_volume",
+            "232": "homebase_volume_dp_232",
+        }[self._datapoint]
+        return f"{self._device_id}_{suffix}"
 
     @property
     def native_value(self) -> float | None:
         """Return the last volume reported by Tuya."""
         state = (self.coordinator.data or {}).get(self._device_id)
-        value = state["datapoints"].get("157") if state else None
+        value = state["datapoints"].get(self._datapoint) if state else None
+        if self._datapoint == "123" and isinstance(value, dict):
+            value = value.get("volume")
         if isinstance(value, bool):
             return None
         try:
@@ -78,14 +102,26 @@ class TuyaIpcP2pChimeVolumeNumber(
 
     @property
     def available(self) -> bool:
-        """Only expose the control while DP 157 remains reported."""
+        """Only expose the control while its exact DP remains reported."""
         state = (self.coordinator.data or {}).get(self._device_id)
-        return super().available and bool(state and "157" in state["datapoints"])
+        return super().available and bool(
+            state and self._datapoint in state["datapoints"]
+        )
 
     @property
     def extra_state_attributes(self) -> dict[str, object]:
         """Expose the device and DP number used by this control."""
-        return {"device_id": self._device_id, "tuya_dp": 157, "chime_control": True}
+        return {
+            "device_id": self._device_id,
+            "linked_camera_ids": (self.coordinator.data or {}).get(
+                self._device_id, {}
+            ).get("linked_camera_ids", []),
+            "tuya_dp": int(self._datapoint),
+            "chime_target": (
+                "homebase" if self._datapoint in {"123", "232"} else "device"
+            ),
+            "chime_control": True,
+        }
 
     @property
     def device_info(self) -> DeviceInfo:
@@ -105,7 +141,11 @@ class TuyaIpcP2pChimeVolumeNumber(
             identifiers={(DOMAIN, self._device_id)},
             name=state["name"] if state else self._fallback_name,
             manufacturer=MANUFACTURER,
-            model="Indoor chime",
+            model=(
+                "AOSU HomeBase"
+                if self._datapoint in {"123", "232"}
+                else "Indoor chime"
+            ),
             serial_number=self._device_id,
         )
 
@@ -115,6 +155,6 @@ class TuyaIpcP2pChimeVolumeNumber(
         if value != integer_value or not 0 <= integer_value <= _CHIME_VOLUME_MAX:
             raise HomeAssistantError(_ERROR_CHIME_VOLUME_RANGE)
         if not await self.coordinator.async_publish(
-            self._device_id, "157", integer_value
+            self._device_id, self._datapoint, integer_value
         ):
             raise HomeAssistantError(_ERROR_CHIME_VOLUME_REJECTED)

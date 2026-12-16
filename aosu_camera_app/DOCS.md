@@ -59,16 +59,16 @@ browser and sends PCM16 through the current P2P session. It follows Tuya's
 `startAudioTalk`, `sendAudioTalkData`, and stop API sequence, with the V8P
 profile statically mapped to 16 kHz mono PCM16 from APK metadata. The host-side
 uplink framing is not confirmed on a live camera yet. Browser microphone access
-requires HTTPS or localhost. Face recognition is supplied by optional Frigate;
-doorbell-ring history remains unavailable. The Facial Recognition page can show
+requires HTTPS or localhost. The Activity history includes explicitly labeled
+doorbell events when AOSU indexes them. Face recognition is supplied by optional
+Frigate. The Facial Recognition page can show
 Frigate face snapshots as circular images and enroll each event under a known
 or new person name. Configure the Frigate URL, camera name, and AOSU camera in
 the integration options. Frigate must analyze the existing go2rtc stream,
 enable face recognition and retained snapshots, and publish MQTT updates to
 Home Assistant. Enrollment requires a Frigate admin account. This feature
 does not create another camera session. Frigate face recognition requires AVX
-and AVX2; a Pi 4 needs a separate compatible Frigate host. Doorbell-ring
-history remains unavailable. The optional face-alert blueprint can route
+and AVX2; a Pi 4 needs a separate compatible Frigate host. The optional face-alert blueprint can route
 Frigate MQTT results into HA notifications and the camera logbook.
 
 The installer requests only Home Assistant Supervisor API access so the user

@@ -3,6 +3,58 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const COMMUNITY_URL = "https://community.home-assistant.io/t/aosu-v8p-doorbell-camera/1039105";
 const GITHUB_ISSUE_URL = "https://github.com/mikeybatoz/ha-aosu-camera/issues/new";
+const RING_PITCH_CLASSES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const RING_NOTE_TO_PITCH = { C: 0, "C#": 1, Db: 1, D: 2, "D#": 3, Eb: 3, E: 4, F: 5, "F#": 6, Gb: 6, G: 7, "G#": 8, Ab: 8, A: 9, "A#": 10, Bb: 10, B: 11 };
+const RING_PRESETS = {
+  christmas_sparkle: { label: "Christmas sparkle (original)", sequence: "E5:180, G5:180, A5:300, E5:180, G5:180, C6:420, A5:250, G5:250, E5:400", wave: "triangle" },
+  christmas_candlelight: { label: "Christmas candlelight (original)", sequence: "C5:260, E5:260, G5:340, E5:240, A5:320, G5:280, E5:260, C5:520", wave: "sine" },
+  christmas_sleigh_bells: { label: "Christmas sleigh bells (original)", sequence: "G5:130, E5:130, C5:210, E5:130, G5:130, C6:300, A5:150, F5:150, D5:260, F5:150, A5:360", wave: "triangle" },
+  christmas_star: { label: "Christmas star (original)", sequence: "E5:260, G5:260, C6:420, G5:240, B5:240, D6:480, C6:300, E6:300, G6:600", wave: "sine" },
+  christmas_holly_bells: { label: "Holly bells (original)", sequence: "C5+E5+G5:300, G5:180, E5:180, C5:300, D5+F5+A5:300, A5:180, F5:180, D5:450", wave: "triangle" },
+  winter_bells: { label: "Winter bells (original)", sequence: "C6:280, G5:220, E5:220, G5:380, C6:220, E6:220, G6:500", wave: "triangle" },
+  spooky_steps: { label: "Spooky steps (original)", sequence: "C4:240, C#4:240, G3:380, F#3:240, C4:600" },
+  warm_welcome: { label: "Warm welcome (original)", sequence: "G4:180, B4:180, D5:320, G5:450, D5:180, B4:180, G4:500" },
+  gentle_chime: { label: "Gentle chime (original)", sequence: "C5:300, E5:260, G5:500" },
+};
+
+function ringMidiName(midi) {
+  return RING_PITCH_CLASSES[((midi % 12) + 12) % 12] + (Math.floor(midi / 12) - 1);
+}
+
+function ringFftInPlace(real, imag) {
+  const size = real.length;
+  for (let i = 1, j = 0; i < size; i += 1) {
+    let bit = size >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) {
+      [real[i], real[j]] = [real[j], real[i]];
+      [imag[i], imag[j]] = [imag[j], imag[i]];
+    }
+  }
+  for (let length = 2; length <= size; length <<= 1) {
+    const angle = -2 * Math.PI / length;
+    const stepReal = Math.cos(angle);
+    const stepImag = Math.sin(angle);
+    for (let start = 0; start < size; start += length) {
+      let waveReal = 1;
+      let waveImag = 0;
+      for (let offset = 0; offset < length / 2; offset += 1) {
+        const even = start + offset;
+        const odd = even + length / 2;
+        const oddReal = waveReal * real[odd] - waveImag * imag[odd];
+        const oddImag = waveReal * imag[odd] + waveImag * real[odd];
+        real[odd] = real[even] - oddReal;
+        imag[odd] = imag[even] - oddImag;
+        real[even] += oddReal;
+        imag[even] += oddImag;
+        const nextReal = waveReal * stepReal - waveImag * stepImag;
+        waveImag = waveReal * stepImag + waveImag * stepReal;
+        waveReal = nextReal;
+      }
+    }
+  }
+}
 
 class TuyaIpcP2pAosuPanel extends HTMLElement {
   constructor() {
@@ -14,6 +66,8 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
     this._menuOpen = false;
     this._settingsPage = "";
     this._chimeError = "";
+    this._pendingChimeSelections = new Map();
+    this._chimeFocusedSelect = undefined;
     this._signature = "";
     this._generation = 0;
     this._motionStates = new Map();
@@ -49,6 +103,25 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
     this._talkError = "";
     this.shadowRoot.addEventListener("click", (event) => this._onClick(event));
     this.shadowRoot.addEventListener("change", (event) => this._onChange(event));
+    this.shadowRoot.addEventListener("focusin", (event) => {
+      if (event.target instanceof HTMLSelectElement && event.target.dataset.chimeSelect) {
+        this._chimeFocusedSelect = event.target;
+      }
+    });
+    this.shadowRoot.addEventListener("focusout", (event) => {
+      if (event.target !== this._chimeFocusedSelect) return;
+      window.setTimeout(() => {
+        if (this.shadowRoot.activeElement !== event.target) {
+          this._chimeFocusedSelect = undefined;
+          this._updateState();
+        }
+      }, 0);
+    });
+    this.shadowRoot.addEventListener("input", (event) => {
+      if (!event.target.matches?.("[data-ring-sequence]")) return;
+      const preset = this.shadowRoot.querySelector("[data-ring-preset]");
+      if (preset?.value !== "custom") preset.value = "custom";
+    });
     this.shadowRoot.addEventListener("pointerdown", (event) => this._onTalkPointerDown(event));
     this.shadowRoot.addEventListener("pointerup", (event) => this._onTalkPointerEnd(event));
     this.shadowRoot.addEventListener("pointercancel", (event) => this._onTalkPointerEnd(event));
@@ -163,7 +236,7 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
         * { box-sizing:border-box; }
         button,select { color:inherit;font:inherit; }
         button { cursor:pointer; }
-        .app { min-height:100vh;display:flex;flex-direction:column;background:#34495b; }
+        .app { height:100vh;height:100dvh;min-height:0;display:flex;flex-direction:column;background:#34495b; }
         .topbar { position:sticky;top:0;z-index:3;min-height:68px;display:flex;align-items:center;gap:13px;
           padding:9px clamp(12px,4vw,44px);background:#34495bf2;border-bottom:1px solid #ffffff12; }
         .back,.icon { width:44px;height:44px;flex:0 0 auto;border:0;border-radius:50%;background:transparent;font-size:26px; }
@@ -177,7 +250,7 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
         .status { display:flex;align-items:center;gap:7px;color:#d1dce3;font-size:12px;white-space:nowrap; }
         .dot { width:8px;height:8px;border-radius:50%;background:#85929b; }
         .dot.on { background:#58d1a0;box-shadow:0 0 8px #58d1a088; }
-        main { width:min(1240px,100%);margin:0 auto;padding:24px clamp(12px,3vw,34px) 30px;flex:1; }
+        main { width:min(1240px,100%);min-height:0;margin:0 auto;padding:24px clamp(12px,3vw,34px) 30px;flex:1;overflow-y:auto;overscroll-behavior:contain; }
         .page[hidden],.settings-detail[hidden],.settings-home[hidden] { display:none; }
         .page-heading { display:flex;align-items:end;justify-content:space-between;gap:12px;margin:4px 2px 18px; }
         h1 { margin:0;font-size:24px;font-weight:500;letter-spacing:.01em; }
@@ -255,6 +328,20 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
         .label { font-size:12px;color:#d5e1e9; }
         .notice { margin:12px 2px;padding:14px 16px;border:1px solid #b7d3e433;border-radius:11px;color:#d3dfe6;background:#ffffff08;line-height:1.5; }
         .notice strong { color:white; }
+        .ring-studio { display:grid;gap:12px;margin:14px 2px;padding:16px;border:1px solid #b7d3e433;border-radius:13px;background:#ffffff08; }
+        .ring-studio h3 { margin:0;font-size:17px;font-weight:500; }
+        .ring-studio p { margin:0;color:#c5d3dc;font-size:13px;line-height:1.5; }
+        .ring-studio label { display:grid;gap:6px;color:#e8eef2;font-size:13px; }
+        .ring-studio textarea,.ring-studio select,.ring-studio input[type="file"] { width:100%;padding:10px;border:1px solid #ffffff24;border-radius:9px;background:#233747;color:#f5f7fa;font:inherit; }
+        .ring-studio textarea { min-height:88px;resize:vertical;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px; }
+        .ring-studio-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px; }
+        .ring-studio-buttons { display:flex;flex-wrap:wrap;gap:8px; }
+        .ring-studio-button { min-height:38px;padding:8px 14px;border:1px solid #ffffff28;border-radius:20px;background:#d7ebf4;color:#233c4e;font-weight:600; }
+        .ring-studio-button.secondary { background:#ffffff10;color:#f5f7fa; }
+        .ring-studio-status { min-height:20px;white-space:pre-wrap;color:#d5e1e9;font-size:13px;line-height:1.5; }
+        .chime-select-control { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center; }
+        .chime-select-control .row { min-width:0;margin:0; }
+        .chime-apply { min-width:82px; }
         .rows { display:grid;gap:9px; }
         .row { width:100%;min-height:66px;display:flex;align-items:center;gap:13px;padding:12px 14px;border:1px solid #ffffff10;border-radius:12px;background:#ffffff0c;color:inherit;text-align:left; }
         button.row:hover { background:#ffffff16; }
@@ -266,7 +353,7 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
         .value { color:#c4d4de;font-size:13px; }
         .row-chevron { color:#c5d6df;font-size:20px; }
         .back-row { margin:0 0 15px;padding:6px 0;border:0;background:transparent;color:#deedf4;font-size:14px; }
-        .nav { position:sticky;bottom:0;z-index:2;display:flex;justify-content:center;gap:8px;padding:8px 12px max(10px,env(safe-area-inset-bottom));background:#293b49;border-top:1px solid #ffffff16; }
+        .nav { position:relative;bottom:auto;z-index:2;flex:0 0 auto;display:flex;justify-content:center;gap:8px;padding:8px 12px max(10px,env(safe-area-inset-bottom));background:#293b49;border-top:1px solid #ffffff16; }
         .nav button { min-width:82px;border:0;border-radius:11px;padding:8px 10px;color:#c3d1da;background:transparent;display:flex;align-items:center;flex-direction:column;gap:4px;font-size:11px; }
         .nav button.active { color:#f4f9fc;background:#d8edf81a; }
         .symbol { font-size:19px;line-height:1; }
@@ -308,6 +395,8 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
         a { color:#d7eefb;text-decoration:none; }
         a:hover { text-decoration:underline; }
         @media(max-width:600px) { .topbar { min-height:60px;gap:7px;padding-inline:8px; } main { padding:18px 12px 24px; } .viewer { min-height:185px; } .nav button { min-width:66px; } .status { font-size:11px; }
+          .chime-select-control { grid-template-columns:minmax(0,1fr); }
+          .chime-apply { justify-self:end; }
           .face-feature { grid-template-columns:58px minmax(0,1fr);gap:13px;padding:16px; }
           .face-feature-icon { width:56px;height:56px; }
           .face-feature-icon ha-icon { --mdc-icon-size:34px; }
@@ -604,6 +693,29 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
       if (!entityId || !this._hass) return;
       const service = target.dataset.enabled === "true" ? "turn_off" : "turn_on";
       void this._callChimeService("switch", service, { entity_id: entityId });
+    } else if (target.dataset.action === "chime-apply") {
+      const select = target.closest(".chime-select-control")?.querySelector("[data-chime-select]");
+      const entityId = select?.dataset.chimeSelect;
+      if (!entityId || !this._hass || select.value === select.dataset.current) return;
+      target.disabled = true;
+      target.textContent = "Applying…";
+      void this._callChimeService("select", "select_option", {
+        entity_id: entityId,
+        option: select.value,
+      }).then((success) => {
+        if (!success) this._pendingChimeSelections.delete(entityId);
+        if (target.isConnected) {
+          target.disabled = false;
+          target.textContent = "Apply";
+        }
+        this._updateState();
+      });
+    } else if (target.dataset.action === "ring-compose") {
+      this._composeRingPhrase();
+    } else if (target.dataset.action === "ring-preview") {
+      this._exportRing(false);
+    } else if (target.dataset.action === "ring-download") {
+      this._exportRing(true);
     } else if (target.dataset.action === "face-identify") {
       void this._identifyFace(target.dataset.eventId, target);
     } else if (target.dataset.action === "face-details") {
@@ -639,17 +751,268 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
 
   _onChange(event) {
     const target = event.target;
-    if (!this._hass || !(target instanceof HTMLSelectElement || target instanceof HTMLInputElement)) return;
+    if (!(target instanceof HTMLSelectElement || target instanceof HTMLInputElement)) return;
+    if (target.hasAttribute("data-ring-recording") && target.files?.[0]) {
+      void this._analyzeRingRecording(target.files[0]);
+      return;
+    }
+    if (target.hasAttribute("data-ring-preset")) {
+      this._setRingPreset(target.value);
+      return;
+    }
     if (target.dataset.chimeSelect) {
-      void this._callChimeService("select", "select_option", {
-        entity_id: target.dataset.chimeSelect,
-        option: target.value,
-      });
-    } else if (target.dataset.chimeVolume) {
+      this._pendingChimeSelections.set(target.dataset.chimeSelect, target.value);
+      const apply = target.closest(".chime-select-control")?.querySelector('[data-action="chime-apply"]');
+      if (apply) apply.disabled = target.value === target.dataset.current;
+      return;
+    }
+    if (!this._hass) return;
+    if (target.dataset.chimeVolume) {
       void this._callChimeService("number", "set_value", {
         entity_id: target.dataset.chimeVolume,
         value: Number(target.value),
       });
+    }
+  }
+
+  _ringStudioStatus(message) {
+    const status = this.shadowRoot.querySelector(".ring-studio-status");
+    if (status) status.textContent = message;
+  }
+
+  _setRingPreset(presetId) {
+    const preset = RING_PRESETS[presetId];
+    if (!preset) {
+      this._ringStudioStatus("Choose an original chime preset, or enter your own notes below.");
+      return;
+    }
+    const sequence = this.shadowRoot.querySelector("[data-ring-sequence]");
+    if (sequence) sequence.value = preset.sequence;
+    const wave = this.shadowRoot.querySelector("[data-ring-wave]");
+    if (wave && preset.wave) wave.value = preset.wave;
+    this._ringStudioStatus(preset.label + " is ready. Preview it or download the WAV; you can edit the notes before exporting.");
+  }
+
+  _composeRingPhrase() {
+    const key = this.shadowRoot.querySelector("[data-ring-key]")?.value || "C";
+    const scale = this.shadowRoot.querySelector("[data-ring-scale]")?.value || "major";
+    const sequence = this.shadowRoot.querySelector("[data-ring-sequence]");
+    if (!sequence || RING_NOTE_TO_PITCH[key] === undefined) return;
+    const root = 72 + RING_NOTE_TO_PITCH[key];
+    const intervals = {
+      major: [0, 4, 7, 12, 7, 4, 0],
+      minor: [0, 3, 7, 12, 7, 3, 0],
+      major_pentatonic: [0, 4, 7, 12, 7, 4, 0],
+      minor_pentatonic: [0, 3, 7, 12, 7, 3, 0],
+    }[scale] || [0, 4, 7, 12, 7, 4, 0];
+    const durations = [180, 180, 320, 420, 180, 180, 500];
+    sequence.value = intervals.map((interval, index) => ringMidiName(root + interval) + ":" + durations[index]).join(", ");
+    const preset = this.shadowRoot.querySelector("[data-ring-preset]");
+    if (preset) preset.value = "custom";
+    this._ringStudioStatus("Created a " + key + " " + scale.replaceAll("_", " ") + " starter phrase. Edit the notes or add chords, then preview or download it.");
+  }
+
+  _parseRingSequence() {
+    const source = this.shadowRoot.querySelector("[data-ring-sequence]")?.value || "";
+    const entries = source.split(/[\n,;]+/).map((item) => item.trim()).filter(Boolean);
+    if (!entries.length || entries.length > 28) throw new Error("Enter 1–28 notes or chords, separated by commas.");
+    let totalMs = 0;
+    const parsed = entries.map((entry) => {
+      const parts = entry.split(":");
+      if (parts.length > 2) throw new Error("Use note:milliseconds, for example C5:300 or C4+E4+G4:500.");
+      const noteNames = parts[0].trim().split("+");
+      if (!noteNames.length || noteNames.length > 6) throw new Error("A chord can contain up to six notes.");
+      const notes = noteNames.map((name) => {
+        const match = /^([A-Ga-g])([#b]?)(-?\d)$/.exec(name.trim());
+        if (!match) throw new Error("Could not read note '" + name + "'. Use names such as C5, F#4, or Bb3.");
+        const pitchName = match[1].toUpperCase() + match[2];
+        const pitch = RING_NOTE_TO_PITCH[pitchName];
+        const midi = (Number(match[3]) + 1) * 12 + pitch;
+        if (pitch === undefined || midi < 24 || midi > 108) throw new Error("Note '" + name + "' is outside the supported range.");
+        return midi;
+      });
+      const duration = parts[1] ? Number(parts[1].trim()) : 260;
+      if (!Number.isInteger(duration) || duration < 90 || duration > 2000) throw new Error("Each note duration must be 90–2000 milliseconds.");
+      totalMs += duration + 60;
+      return { notes, duration };
+    });
+    if (totalMs > 12000) throw new Error("Keep the complete ring under 12 seconds.");
+    return parsed;
+  }
+
+  _ringWavBlob() {
+    const sequence = this._parseRingSequence();
+    const sampleRate = 44100;
+    const gapSamples = Math.round(sampleRate * 0.06);
+    const totalSamples = sequence.reduce((sum, item, index) =>
+      sum + Math.round(sampleRate * item.duration / 1000) + (index === sequence.length - 1 ? 0 : gapSamples), 0);
+    const samples = new Float32Array(totalSamples);
+    const waveform = this.shadowRoot.querySelector("[data-ring-wave]")?.value || "sine";
+    let offset = 0;
+    for (const item of sequence) {
+      const length = Math.round(sampleRate * item.duration / 1000);
+      const attack = Math.max(1, Math.round(sampleRate * 0.012));
+      const release = Math.max(1, Math.min(Math.round(sampleRate * 0.09), Math.round(length * 0.3)));
+      for (const midi of item.notes) {
+        const frequency = 440 * Math.pow(2, (midi - 69) / 12);
+        const amplitude = 0.52 / Math.sqrt(item.notes.length);
+        for (let i = 0; i < length; i += 1) {
+          const phase = 2 * Math.PI * frequency * i / sampleRate;
+          const sine = Math.sin(phase);
+          const tone = waveform === "triangle" ? 2 * Math.asin(sine) / Math.PI
+            : waveform === "square" ? (sine >= 0 ? 1 : -1) : sine;
+          const envelope = Math.min(1, i / attack, (length - i) / release);
+          samples[offset + i] += tone * amplitude * Math.max(0, envelope);
+        }
+      }
+      offset += length + gapSamples;
+    }
+    let peak = 0;
+    for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+    const gain = peak > 0.88 ? 0.88 / peak : 1;
+    const dataBytes = samples.length * 2;
+    const buffer = new ArrayBuffer(44 + dataBytes);
+    const view = new DataView(buffer);
+    const writeText = (at, value) => { for (let i = 0; i < value.length; i += 1) view.setUint8(at + i, value.charCodeAt(i)); };
+    writeText(0, "RIFF"); view.setUint32(4, 36 + dataBytes, true); writeText(8, "WAVE");
+    writeText(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true); view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true); view.setUint16(34, 16, true); writeText(36, "data"); view.setUint32(40, dataBytes, true);
+    for (let i = 0; i < samples.length; i += 1) {
+      const value = Math.max(-1, Math.min(1, samples[i] * gain));
+      view.setInt16(44 + i * 2, Math.round(value < 0 ? value * 32768 : value * 32767), true);
+    }
+    return new Blob([buffer], { type: "audio/wav" });
+  }
+
+  _exportRing(download) {
+    try {
+      const blob = this._ringWavBlob();
+      const url = URL.createObjectURL(blob);
+      if (download) {
+        const selectedPreset = this.shadowRoot.querySelector("[data-ring-preset]")?.value;
+        const preset = RING_PRESETS[selectedPreset];
+        const sequence = this.shadowRoot.querySelector("[data-ring-sequence]")?.value.trim();
+        const stem = preset && sequence === preset.sequence
+          ? "aosu-" + selectedPreset.replaceAll("_", "-")
+          : "aosu-custom-ring";
+        const filename = stem + ".wav";
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        link.style.display = "none";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+        this._ringStudioStatus("Downloaded " + filename + ". Add it to Home Assistant Media, then select it in your doorbell ring automation.");
+        return;
+      }
+      if (this._ringPreviewAudio) this._ringPreviewAudio.pause();
+      const player = new Audio(url);
+      this._ringPreviewAudio = player;
+      player.addEventListener("ended", () => URL.revokeObjectURL(url), { once: true });
+      player.addEventListener("error", () => URL.revokeObjectURL(url), { once: true });
+      player.play().then(() => this._ringStudioStatus("Previewing through this browser’s audio output—not through the HomeBase."))
+        .catch(() => this._ringStudioStatus("The browser blocked playback. Press Preview again to allow audio."));
+    } catch (error) {
+      this._ringStudioStatus(error?.message || "Could not create that ring. Check the note sequence.");
+    }
+  }
+
+  async _analyzeRingRecording(file) {
+    if (file.size > 25000000) {
+      this._ringStudioStatus("Choose a recording smaller than 25 MB.");
+      return;
+    }
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) {
+      this._ringStudioStatus("This browser does not provide audio analysis.");
+      return;
+    }
+    let context;
+    try {
+      this._ringStudioStatus("Analyzing the recording’s strongest pitches…");
+      context = new AudioContextClass();
+      const decoded = await context.decodeAudioData(await file.arrayBuffer());
+      const frameSize = 4096;
+      const hopSize = 2048;
+      const sampleRate = decoded.sampleRate;
+      const channelCount = decoded.numberOfChannels;
+      const channels = Array.from({ length: channelCount }, (_, index) => decoded.getChannelData(index));
+      const maxLength = Math.min(decoded.length, Math.floor(sampleRate * 20));
+      const notesSeen = new Set();
+      const segments = [];
+      let previous = "";
+      for (let start = 0; start < maxLength; start += hopSize) {
+        const real = new Float64Array(frameSize);
+        const imag = new Float64Array(frameSize);
+        let energy = 0;
+        for (let i = 0; i < frameSize && start + i < maxLength; i += 1) {
+          let sample = 0;
+          for (const channel of channels) sample += channel[start + i] || 0;
+          sample /= channelCount;
+          energy += sample * sample;
+          const window = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (frameSize - 1));
+          real[i] = sample * window;
+        }
+        if (Math.sqrt(energy / frameSize) < 0.003) {
+          previous = "";
+          continue;
+        }
+        ringFftInPlace(real, imag);
+        const magnitudes = new Float64Array(frameSize / 2);
+        let strongest = 0;
+        for (let bin = 1; bin < magnitudes.length; bin += 1) {
+          magnitudes[bin] = Math.hypot(real[bin], imag[bin]);
+          if (bin * sampleRate / frameSize >= 100 && bin * sampleRate / frameSize <= 2600) {
+            strongest = Math.max(strongest, magnitudes[bin]);
+          }
+        }
+        const candidates = [];
+        const minBin = Math.max(2, Math.ceil(100 * frameSize / sampleRate));
+        const maxBin = Math.min(magnitudes.length - 2, Math.floor(2600 * frameSize / sampleRate));
+        for (let bin = minBin; bin <= maxBin; bin += 1) {
+          const magnitude = magnitudes[bin];
+          if (magnitude < strongest * 0.17 || magnitude <= magnitudes[bin - 1] || magnitude < magnitudes[bin + 1]) continue;
+          const left = Math.log(Math.max(magnitudes[bin - 1], 1e-12));
+          const center = Math.log(Math.max(magnitude, 1e-12));
+          const right = Math.log(Math.max(magnitudes[bin + 1], 1e-12));
+          const denominator = left - 2 * center + right;
+          const adjustment = denominator ? Math.max(-0.5, Math.min(0.5, 0.5 * (left - right) / denominator)) : 0;
+          const frequency = (bin + adjustment) * sampleRate / frameSize;
+          const midi = Math.round(69 + 12 * Math.log2(frequency / 440));
+          candidates.push({ midi, frequency, magnitude });
+        }
+        candidates.sort((a, b) => b.magnitude - a.magnitude);
+        const selected = [];
+        for (const candidate of candidates) {
+          if (selected.some((item) => {
+            const ratio = candidate.frequency / item.frequency;
+            return Math.abs(ratio - Math.round(ratio)) < 0.025 && ratio >= 1.95 && ratio <= 4.05;
+          })) continue;
+          if (!selected.some((item) => item.midi === candidate.midi)) selected.push(candidate);
+          if (selected.length >= 4) break;
+        }
+        const midiNotes = selected.map((item) => item.midi).sort((a, b) => a - b);
+        for (const midi of midiNotes) notesSeen.add(midi);
+        const signature = midiNotes.map(ringMidiName).join(" + ");
+        if (signature && signature === previous && segments.length) {
+          segments[segments.length - 1].end = Math.min(start + hopSize, maxLength) / sampleRate;
+        } else if (signature) {
+          segments.push({ start: start / sampleRate, end: Math.min(start + hopSize, maxLength) / sampleRate, notes: signature });
+        }
+        previous = signature;
+      }
+      const noteList = Array.from(notesSeen).sort((a, b) => a - b).map(ringMidiName);
+      const timeline = segments.slice(0, 12).map((item) => item.start.toFixed(2) + "–" + item.end.toFixed(2) + " s: " + item.notes).join("\n");
+      this._ringStudioStatus("Approximate pitches: " + (noteList.join(", ") || "no clear pitched section found") +
+        (timeline ? "\n\nTone changes:\n" + timeline : "") +
+        "\n\nThis is a spectrum estimate; speaker harmonics can resemble extra notes. Use a clean recording of the physical HomeBase tone for best results.");
+    } catch (error) {
+      this._ringStudioStatus("Could not decode that audio file: " + (error?.message || "unsupported format"));
+    } finally {
+      if (context && context.state !== "closed") await context.close().catch(() => {});
     }
   }
 
@@ -658,10 +1021,12 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
       await this._hass.callService(domain, service, data);
       this._chimeError = "";
       this._updateState();
+      return true;
     } catch (error) {
       this._chimeError = "The HomeBase did not accept that setting. Check its connection and try again.";
       this._updateState();
       console.warn("AOSU chime setting failed", error);
+      return false;
     }
   }
 
@@ -1000,6 +1365,9 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
 
   _updateState() {
     if (!this._hass || !this.shadowRoot.querySelector(".app")) return;
+    for (const [entityId, option] of this._pendingChimeSelections) {
+      if (this._hass.states[entityId]?.state === option) this._pendingChimeSelections.delete(entityId);
+    }
     const cameras = this._cameras();
     const camera = this._hass.states[this._selected] || cameras[0];
     const hasCamera = Boolean(camera);
@@ -1135,7 +1503,7 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
         ["alarm", "shield-alert-outline", "Auto alarm", "Alarm controls and event notifications"],
         ["detection", "motion-sensor", "Detection", "Motion activity and detection status"],
         ["audio_video", "video-outline", "Audio & video", "Live sound, talkback, and stream status"],
-        ["ring", "doorbell-video", "Doorbell alerts & chime", "Ring events, HomeBase pairing, tone, and volume"],
+        ["ring", "doorbell-video", "Doorbell alerts & chime", "Ring events, chime tones, and volume"],
         ["notifications", "bell-outline", "Notifications", "Home Assistant alert and automation setup"],
         ["battery", "battery-medium", "Battery management", "Battery state reported by the camera"],
         ["storage", "sd", "Storage & recording", "Recording and storage entities"],
@@ -1193,10 +1561,16 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
         body = entityRow("bell-outline", "Home Assistant alerts", "Use automations with the camera's available entities", "Available");
         explanation = "Use the Motion sensor for a held state or the Activity event entity for every newly indexed camera event. Home Assistant automations can send notifications.";
       } else if (activePage === "ring") {
-        const chimeEntities = Object.values(this._hass?.states || {}).filter((state) => state.attributes.chime_control);
+        const chimeEntities = Object.values(this._hass?.states || {}).filter((state) =>
+          deviceId && state.attributes.chime_control &&
+          (state.attributes.device_id === deviceId ||
+            (Array.isArray(state.attributes.linked_camera_ids) && state.attributes.linked_camera_ids.includes(deviceId))));
         const pairings = chimeEntities.filter((state) => state.entity_id.startsWith("switch.") && Number(state.attributes.tuya_dp) === 155);
+        const homeBaseTones = chimeEntities.filter((state) => state.entity_id.startsWith("select.") && (Number(state.attributes.tuya_dp) === 124 || (Number(state.attributes.tuya_dp) === 234 && state.attributes.chime_target === "homebase")));
         const tones = chimeEntities.filter((state) => state.entity_id.startsWith("select.") && Number(state.attributes.tuya_dp) === 156);
-        const volumes = chimeEntities.filter((state) => state.entity_id.startsWith("number.") && Number(state.attributes.tuya_dp) === 157);
+        const deviceRings = chimeEntities.filter((state) => state.entity_id.startsWith("select.") && Number(state.attributes.tuya_dp) === 234 && state.attributes.chime_target === "device");
+        const homeBaseVolumes = chimeEntities.filter((state) => state.entity_id.startsWith("number.") && [123, 232].includes(Number(state.attributes.tuya_dp)));
+        const deviceVolumes = chimeEntities.filter((state) => state.entity_id.startsWith("number.") && Number(state.attributes.tuya_dp) === 157);
         const bells = chimeEntities.filter((state) => state.entity_id.startsWith("select.") && Number(state.attributes.tuya_dp) === 165);
         const activity = this._deviceEntities("event", camera?.attributes?.device_id)
           .find((state) => Array.isArray(state.attributes.recent_events));
@@ -1214,23 +1588,60 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
             esc(pairing.attributes.friendly_name || "Indoor chime pairing") + '</span><span class="detail">' +
             esc(pairing.state === "on" ? "Paired" : "Not paired") + '</span></span><button class="face-save" data-action="chime-toggle" data-entity="' +
             esc(pairing.entity_id) + '" data-enabled="' + String(pairing.state === "on") + '">' + (pairing.state === "on" ? "Unpair" : "Pair") + '</button></div>').join("")
-          : entityRow("access-point", "Indoor chime pairing", "The device did not report Tuya DP 155", "Not exposed");
-        const selectRow = (entity, label) => entity
-          ? '<label class="row"><span class="row-icon"><ha-icon icon="mdi:music-note"></ha-icon></span><span class="copy"><span class="row-title">' +
-            esc(label) + '</span><span class="detail">' + esc(entity.attributes.friendly_name || entity.entity_id) +
-            '</span></span><select class="face-person-select" data-chime-select="' + esc(entity.entity_id) + '">' +
-            (entity.attributes.options || []).map((option) => '<option value="' + esc(option) + '"' + (String(option) === entity.state ? " selected" : "") + '>' + esc(option) + '</option>').join("") +
-            '</select></label>'
-          : "";
-        const volumeRows = volumes.length ? volumes.map((volume) =>
+          : '<div class="notice"><strong>Indoor chime pairing:</strong> No pairing control reported for this doorbell. Use AOSU device setup to pair or repair the HomeBase.</div>';
+        const selectRow = (entity, label) => {
+          if (!entity) return "";
+          const selectedOption = this._pendingChimeSelections.get(entity.entity_id) ?? entity.state;
+          const currentOption = String(entity.state);
+          const pending = String(selectedOption) !== currentOption;
+          return '<div class="chime-select-control"><label class="row"><span class="row-icon"><ha-icon icon="mdi:music-note"></ha-icon></span><span class="copy"><span class="row-title">' +
+            esc(label) + '</span><span class="detail">' + esc(entity.attributes.friendly_name || entity.entity_id) + ' · DP ' + esc(entity.attributes.tuya_dp) +
+            '</span></span><select class="face-person-select" data-chime-select="' + esc(entity.entity_id) + '" data-current="' + esc(currentOption) + '">' +
+            (entity.attributes.options || []).map((option) => '<option value="' + esc(option) + '"' + (String(option) === String(selectedOption) ? " selected" : "") + '>' + esc(option) + '</option>').join("") +
+            '</select></label><button class="ring-studio-button secondary chime-apply" data-action="chime-apply"' +
+            (pending ? "" : " disabled") + '>Apply</button></div>';
+        };
+        const homeBaseVolumeRows = homeBaseVolumes.length ? homeBaseVolumes.map((volume) =>
           '<label class="row"><span class="row-icon"><ha-icon icon="mdi:volume-high"></ha-icon></span><span class="copy"><span class="row-title">HomeBase volume</span><span class="detail">' +
-            esc(volume.attributes.friendly_name || volume.entity_id) + '</span></span><input type="range" min="' + esc(volume.attributes.min || 0) + '" max="' +
+            esc(volume.attributes.friendly_name || volume.entity_id) + ' · DP ' + esc(volume.attributes.tuya_dp) + '</span></span><input type="range" min="' + esc(volume.attributes.min || 0) + '" max="' +
             esc(volume.attributes.max || 100) + '" step="' + esc(volume.attributes.step || 1) + '" value="' + esc(volume.state) + '" data-chime-volume="' + esc(volume.entity_id) + '"></label>'
-        ).join("") : entityRow("volume-high", "HomeBase volume", "The device did not report Tuya DP 157", "Not exposed");
-        const selectRows = tones.map((entity) => selectRow(entity, "Ringtone"))
-          .concat(bells.map((entity) => selectRow(entity, "Chime selection"))).join("");
-        body = heading + eventRow + pairingRows + selectRows + volumeRows;
-        explanation = "The V8P HomeBase is the physical indoor chime and plays its paired tone locally. These settings appear only when the account reports the matching Tuya data points. Import the ring automation to send a Home Assistant notification and play a chosen sound on a media player when an explicit ring event arrives.";
+          ).join("") : entityRow("volume-high", "HomeBase volume", "No HomeBase volume value reported yet (V8P DP 232 or H2L DP 123)", "Waiting");
+        const deviceVolumeRows = deviceVolumes.map((volume) =>
+          '<label class="row"><span class="row-icon"><ha-icon icon="mdi:volume-high"></ha-icon></span><span class="copy"><span class="row-title">Device chime volume</span><span class="detail">' +
+            esc(volume.attributes.friendly_name || volume.entity_id) + ' · DP 157</span></span><input type="range" min="' + esc(volume.attributes.min || 0) + '" max="' +
+            esc(volume.attributes.max || 100) + '" step="' + esc(volume.attributes.step || 1) + '" value="' + esc(volume.state) + '" data-chime-volume="' + esc(volume.entity_id) + '"></label>'
+        ).join("");
+        const volumeRows = homeBaseVolumeRows + deviceVolumeRows;
+        const homeBaseToneRows = homeBaseTones.length
+          ? homeBaseTones.map((entity) => selectRow(entity, "HomeBase ringtone")).join("")
+          : entityRow("music-note", "HomeBase ringtone", "No HomeBase ringtone list reported yet (V8P DP 234 or H2L DP 124)", "Waiting");
+        const deviceRingRows = deviceRings.length
+          ? deviceRings.map((entity) => selectRow(entity, "Doorbell ringtone")).join("")
+          : tones.length
+            ? ""
+            : entityRow("bell-ring", "Doorbell ringtone", "No doorbell ringtone list reported yet (V8P DP 234 or Tuya DP 156)", "Waiting");
+        const selectRows = homeBaseToneRows
+          + deviceRingRows
+          + tones.map((entity) => selectRow(entity, "Doorbell ringtone")).join("")
+          + bells.map((entity) => selectRow(entity, "Chime selection")).join("");
+        const keyOptions = RING_PITCH_CLASSES.map((key) => '<option value="' + key + '">' + key + '</option>').join("");
+        const ringPresetOptions = '<option value="custom">Custom notes</option>' + Object.entries(RING_PRESETS)
+          .map(([presetId, preset]) => '<option value="' + presetId + '">' + preset.label + '</option>').join("");
+        const ringStudio = '<section class="ring-studio"><h3>Ring Studio</h3>' +
+          '<p>Choose an original seasonal or everyday chime, preview it, and download a WAV for Home Assistant media playback. These files do not change the ringtone stored in the HomeBase.</p>' +
+          '<label>Original chime preset<select data-ring-preset>' + ringPresetOptions + '</select></label>' +
+          '<label>Analyze a recorded chime<input type="file" accept="audio/*,.wav,.mp3,.ogg,.m4a" data-ring-recording></label>' +
+          '<div class="ring-studio-status" aria-live="polite">Choose a recording of the physical HomeBase tone to inspect its strongest pitches.</div>' +
+          '<div class="ring-studio-grid"><label>Musical key<select data-ring-key>' + keyOptions + '</select></label>' +
+          '<label>Scale<select data-ring-scale><option value="major">Major</option><option value="minor">Minor</option><option value="major_pentatonic">Major pentatonic</option><option value="minor_pentatonic">Minor pentatonic</option></select></label>' +
+          '<label>Tone shape<select data-ring-wave><option value="sine">Soft sine</option><option value="triangle">Bell-like triangle</option><option value="square">Bright square</option></select></label></div>' +
+          '<label>Notes or chords<textarea data-ring-sequence spellcheck="false">C5:180, E5:180, G5:320, C6:420, G5:180, E5:180, C5:500</textarea></label>' +
+          '<p>Use commas between notes. Add chords with + and duration in milliseconds, such as <code>C4+E4+G4:500, Bb4:250</code>.</p>' +
+          '<div class="ring-studio-buttons"><button class="ring-studio-button secondary" data-action="ring-compose">Make key phrase</button>' +
+          '<button class="ring-studio-button secondary" data-action="ring-preview">Preview</button><button class="ring-studio-button" data-action="ring-download">Download WAV</button></div>' +
+          '<p>Generated WAVs play through a Home Assistant media player when used in a ring automation. This tool does not upload custom audio to the HomeBase firmware.</p></section>';
+        body = heading + eventRow + pairingRows + selectRows + volumeRows + ringStudio;
+        explanation = "The APK maps V8P HomeBase volume to DP 232 and its shared ring list to DP 234 (station s/su, doorbell b/bu). H2L uses DPs 123/124. V8P does not advertise pairing DP 155, so pairing stays in the AOSU device setup. DP 157 controls the doorbell speaker volume. Ring Studio makes local WAV files for Home Assistant playback; it does not upload custom tones to HomeBase firmware.";
       } else if (activePage === "battery") {
         const battery = deviceStates.find((state) => /battery/i.test(state.attributes.friendly_name || state.entity_id));
         body = battery ? entityRow("battery-medium", battery.attributes.friendly_name || "Battery", "Reported by the camera", battery.state + (battery.attributes.unit_of_measurement || ""))
@@ -1275,7 +1686,12 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
           '<div class="face-gallery-status">Loading face snapshots…</div><div class="face-gallery-grid"></div></div>';
         explanation = "Frigate detects and recognizes faces from the existing go2rtc stream. Identifying a snapshot adds that face crop to Frigate’s local training set; it does not start another AOSU camera session.";
       }
-      if (rows) rows.innerHTML = body;
+      const focusedChimeSelect = this._chimeFocusedSelect?.isConnected &&
+        rows?.contains(this._chimeFocusedSelect);
+      if (rows && !focusedChimeSelect && rows.dataset.renderedBody !== body) {
+        rows.innerHTML = body;
+        rows.dataset.renderedBody = body;
+      }
       if (note) note.innerHTML = '<strong>About this menu:</strong> ' + esc(explanation) +
         (["ring", "device", "audio_video", "thirdparty"].includes(activePage) ? ' <a href="/config/integrations" target="_top">Open integration settings</a>.' : "") +
         (activePage === "ring" ? ' <a href="https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fmikeybatoz%2Fha-aosu-camera%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fha-aosu-camera%2Fdoorbell_ring_alert_and_sound.yaml" target="_top">Set up ring alert and sound</a> · <a href="/config/automation/dashboard" target="_top">Open automations</a>.' : "");
@@ -1424,6 +1840,6 @@ class TuyaIpcP2pAosuPanel extends HTMLElement {
   }
 }
 
-if (!customElements.get("tuya-ipc-p2p-aosu-panel-v214")) {
-  customElements.define("tuya-ipc-p2p-aosu-panel-v214", TuyaIpcP2pAosuPanel);
+if (!customElements.get("tuya-ipc-p2p-aosu-panel-v223")) {
+  customElements.define("tuya-ipc-p2p-aosu-panel-v223", TuyaIpcP2pAosuPanel);
 }

@@ -22,6 +22,11 @@ use the cached frame, and tapping the preview opens Home Assistant's native Live
 View. The App installs or upgrades the integration; it does not start a second
 camera session.
 
+**Latest update — 2.1.1** improves the Doorbell alerts & chime menu with
+model-specific HomeBase and doorbell tone controls, linked-device discovery,
+and Ring Studio presets for Home Assistant playback. Physical custom MP3
+uploads remain exploratory. See [the changelog](CHANGELOG.md) for details.
+
 This is an unofficial integration. It is not affiliated with or supported by
 Tuya, and it uses the same cloud API and video protocol as the Tuya app, which
 Tuya can change at any time.
@@ -35,15 +40,18 @@ Tuya can change at any time.
   event index can update motion while video is idle; use the motion sensor or
   per-camera Activity event entity in automations. Delivery depends on AOSU
   account access and indexing latency.
-- Use the panel's **Doorbell alerts & chime** menu for pairing, tone, bell
-  selection, and volume when the account reports the matching Tuya data points.
+- Use the panel's **Doorbell alerts & chime** menu for supported tone and
+  volume controls when the account reports the matching device data points.
   The Activity event entity exposes a distinct `ring` event when AOSU's cloud
   event record explicitly identifies a button press. The HomeBase plays its
   own paired chime; Home Assistant automations can use `ring` to send a phone
   notification or play audio on another media player. The menu links to a
-  ready-to-configure automation blueprint that does both. The Tuya DP mapping
-  is documented for generic low-power doorbells and remains unverified on the
-  V8P. If the AOSU identity handoff did not include a camera serial, enter the
+  ready-to-configure automation blueprint that does both. Tuya documents the
+  standard low-power doorbell DPs ([155 pairing, 156 ringtone, 157 volume,
+  165 bell selection](https://developer.tuya.com/en/docs/iot-device-dev/doorbell_solution?id=Kayamyivh15ox)). APK inspection of AOSU 5.11.41 shows model-specific mappings: H2L uses DP123 for HomeBase volume and DP124 for its station ringtone; V8P uses DP232 for HomeBase volume and shared DP234 for station (`s`/`su`) and doorbell (`b`/`bu`) ringtone lists. V8P does not define the generic pairing DP155. DP157 remains a separate device-reported chime control. The integration exposes only controls backed by reported data and writes the APK's selected tone field. The menu shows controls linked to the selected doorbell. Ring Studio creates downloadable WAVs for Home Assistant media playback; it does not upload audio to the physical HomeBase or doorbell. Chime entities
+  can appear after a later cloud capability refresh, and their state is read
+  back from reported DPs after a setting is sent. If the AOSU identity handoff
+  did not include a camera serial, enter the
   printed serial in integration options to enable AOSU event polling for a
   single configured camera.
 - Review Frigate face snapshots in the Facial Recognition page below the camera
@@ -112,9 +120,9 @@ not open a second camera connection. The AOSU V8P talk profile is statically
 mapped to 16 kHz mono PCM16 from the app's reported audio parameters. The P2P
 uplink has not yet been confirmed against a live camera. Face snapshots and
 enrollment are available through the optional Frigate-backed page described
-below. The **Doorbell alerts & chime** menu reads and writes only generic Tuya
-DPs reported by the account (155 pairing, 156 ringtone, 157 volume, 165 bell
-selection). AOSU event records with explicit doorbell/ring labels are exposed
+below. The **Doorbell alerts & chime** menu reads and writes only reported DPs:
+generic Tuya controls (155 pairing, 156 ringtone, 157 volume, 165 bell
+selection) and APK-mapped AOSU controls (V8P 232/234, H2L 123/124). AOSU event records with explicit doorbell/ring labels are exposed
 as `ring` events on the Activity entity; confirm the label and timing with a
 real V8P button press before relying on ring alerts.
 
@@ -370,10 +378,12 @@ AOSU's account event index while the camera is idle, or from live-frame motion
 detection while a stream is open. Explicitly labeled doorbell press events are
 published as the `ring` type on the Activity event entity; this still needs a
 real V8P button-press capture to confirm AOSU's event label and timing. The
-Doorbell alerts & chime menu exposes pairing, ringtone, volume, and bell
-selection only when the linked account reports Tuya DPs 155/156/157/165. Its
-automation blueprint lets you choose a notification target and a Home Assistant
-media player/sound; the notification runs first, then the selected sound plays.
+Doorbell alerts & chime menu exposes only controls reported by the linked
+account. The APK-backed V8P mappings are HomeBase volume DP 232, shared
+HomeBase/doorbell ringtone DP 234, and doorbell speaker volume DP 157; H2L
+HomeBase settings use DPs 123/124. V8P does not advertise pairing DP 155, so
+pairing remains part of AOSU device setup. The automation blueprint lets you
+choose a notification target and Home Assistant media player/sound.
 
 The panel's Talk control captures microphone audio only while the user holds the
 button. It requests browser microphone permission, resamples to 16 kHz mono

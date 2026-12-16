@@ -523,6 +523,8 @@ class GatewayClient:
         """
         cameras: list[TuyaDevice] = []
         for device in await self.async_list_devices(session):
+            if not device.local_key:
+                continue
             try:
                 await self.async_stream_config(
                     session, device.device_id, device.local_key
@@ -545,9 +547,12 @@ class GatewayClient:
 def _parse_device(raw: JsonObject) -> TuyaDevice | None:
     """Read one device list entry, skipping anything without an id."""
     device_id = optional_str(raw, "devId")
-    local_key = optional_str(raw, "localKey")
-    if not device_id or not local_key:
+    if not device_id:
         return None
+    # Account accessories such as a linked HomeBase can be controlled through
+    # cloud datapoints without a stream local key. Keep them in the account
+    # inventory; camera discovery still validates them through stream_config.
+    local_key = optional_str(raw, "localKey") or ""
     online_value = raw.get("isOnline", raw.get("cloudOnline"))
     return TuyaDevice(
         device_id=device_id,
@@ -556,4 +561,5 @@ def _parse_device(raw: JsonObject) -> TuyaDevice | None:
         local_key=local_key,
         product_id=optional_str(raw, "productId"),
         online=online_value if isinstance(online_value, bool) else True,
+        cp_device_id=optional_str(raw, "cpDeviceId"),
     )
