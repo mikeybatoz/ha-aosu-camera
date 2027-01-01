@@ -75,147 +75,127 @@ class TuyaIpcP2pOptionsFlow(OptionsFlow):
                     mode=selector.SelectSelectorMode.DROPDOWN,
                 )
             )
-        return self.async_show_form(
-            step_id="init",
-            data_schema=vol.Schema(
-                {
-                    vol.Optional(
-                        CONF_KEEP_CONNECTED,
-                        default=options.get(
-                            CONF_KEEP_CONNECTED, DEFAULT_KEEP_CONNECTED
-                        ),
-                    ): selector.BooleanSelector(),
-                    vol.Optional(
-                        CONF_MOTION_SENSITIVITY,
-                        default=options.get(
-                            CONF_MOTION_SENSITIVITY, DEFAULT_MOTION_SENSITIVITY
-                        ),
-                    ): selector.NumberSelector(
-                        selector.NumberSelectorConfig(
-                            min=MIN_MOTION_SENSITIVITY,
-                            max=MAX_MOTION_SENSITIVITY,
-                            step=0.5,
-                            mode=selector.NumberSelectorMode.BOX,
-                        ),
-                    ),
-                    vol.Optional(
-                        CONF_SCAN_INTERVAL,
-                        default=options.get(
-                            CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL_SECONDS
-                        ),
-                    ): selector.NumberSelector(
-                        selector.NumberSelectorConfig(
-                            min=MIN_SCAN_INTERVAL_SECONDS,
-                            step=10,
-                            unit_of_measurement="s",
-                            mode=selector.NumberSelectorMode.BOX,
-                        ),
-                    ),
-                    vol.Optional(
-                        CONF_AUDIO_CODEC,
-                        default=options.get(CONF_AUDIO_CODEC, DEFAULT_AUDIO_CODEC),
-                    ): selector.SelectSelector(
-                        selector.SelectSelectorConfig(
-                            options=[
-                                selector.SelectOptionDict(
-                                    label="Disabled (video only)", value="disabled"
-                                ),
-                                selector.SelectOptionDict(
-                                    label="PCM 16 kHz mono (AOSU callback reference)",
-                                    value="pcm_s16le",
-                                ),
-                                selector.SelectOptionDict(
-                                    label="Interpret RTP payload as G.711 μ-law",
-                                    value="pcm_mulaw",
-                                ),
-                                selector.SelectOptionDict(
-                                    label="Interpret RTP payload as G.711 A-law",
-                                    value="pcm_alaw",
-                                ),
-                                selector.SelectOptionDict(
-                                    label="AAC (Thing SDK framing)", value="aac"
-                                ),
-                            ],
-                            mode=selector.SelectSelectorMode.DROPDOWN,
-                        ),
-                    ),
-                    vol.Optional(
-                        CONF_AUDIO_SAMPLE_RATE,
-                        default=str(
-                            options.get(
-                                CONF_AUDIO_SAMPLE_RATE, DEFAULT_AUDIO_SAMPLE_RATE
-                            )
-                        ),
-                    ): selector.SelectSelector(
-                        selector.SelectSelectorConfig(
-                            options=[
-                                selector.SelectOptionDict(
-                                    label=f"{rate} Hz", value=str(rate)
-                                )
-                                for rate in (
-                                    7350,
-                                    8000,
-                                    11025,
-                                    12000,
-                                    16000,
-                                    22050,
-                                    24000,
-                                    32000,
-                                    44100,
-                                    48000,
-                                    64000,
-                                    88200,
-                                    96000,
-                                )
-                            ],
-                            mode=selector.SelectSelectorMode.DROPDOWN,
-                        ),
-                    ),
-                    vol.Optional(
-                        CONF_AUDIO_CHANNELS,
-                        default=str(
-                            options.get(CONF_AUDIO_CHANNELS, DEFAULT_AUDIO_CHANNELS)
-                        ),
-                    ): selector.SelectSelector(
-                        selector.SelectSelectorConfig(
-                            options=[
-                                selector.SelectOptionDict(label="Mono", value="1"),
-                                selector.SelectOptionDict(label="Stereo", value="2"),
-                            ],
-                            mode=selector.SelectSelectorMode.DROPDOWN,
-                        ),
-                    ),
-                    **(
-                        {
-                            vol.Optional(
-                                CONF_AOSU_SERIAL,
-                                default=options.get(CONF_AOSU_SERIAL, ""),
-                            ): selector.TextSelector()
-                        }
-                        if linked_aosu and len(cameras) == 1
-                        else {}
-                    ),
-                    vol.Optional(
-                        CONF_FRIGATE_URL,
-                        default=options.get(CONF_FRIGATE_URL, ""),
-                    ): selector.TextSelector(),
-                    vol.Optional(
-                        CONF_FRIGATE_CAMERA_ID,
-                        default=options.get(CONF_FRIGATE_CAMERA_ID, ""),
-                    ): selector.TextSelector(),
-                    vol.Optional(
-                        CONF_FRIGATE_USERNAME,
-                        default=options.get(CONF_FRIGATE_USERNAME, ""),
-                    ): selector.TextSelector(),
-                    vol.Optional(
-                        CONF_FRIGATE_PASSWORD,
-                        default=options.get(CONF_FRIGATE_PASSWORD, ""),
-                    ): selector.TextSelector(
-                        selector.TextSelectorConfig(
-                            type=selector.TextSelectorType.PASSWORD
-                        )
-                    ),
-                    **camera_schema,
-                },
+        form_schema: dict[vol.Marker, object] = {
+            vol.Optional(
+                CONF_KEEP_CONNECTED,
+                default=options.get(CONF_KEEP_CONNECTED, DEFAULT_KEEP_CONNECTED),
+            ): selector.BooleanSelector(),
+            vol.Optional(
+                CONF_MOTION_SENSITIVITY,
+                default=options.get(
+                    CONF_MOTION_SENSITIVITY, DEFAULT_MOTION_SENSITIVITY
+                ),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=MIN_MOTION_SENSITIVITY,
+                    max=MAX_MOTION_SENSITIVITY,
+                    step=0.5,
+                    mode=selector.NumberSelectorMode.BOX,
+                ),
             ),
-        )
+            vol.Optional(
+                CONF_SCAN_INTERVAL,
+                default=options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL_SECONDS),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=MIN_SCAN_INTERVAL_SECONDS,
+                    step=10,
+                    unit_of_measurement="s",
+                    mode=selector.NumberSelectorMode.BOX,
+                ),
+            ),
+            vol.Optional(
+                CONF_AUDIO_CODEC,
+                default=options.get(CONF_AUDIO_CODEC, DEFAULT_AUDIO_CODEC),
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[
+                        selector.SelectOptionDict(
+                            label="Disabled (video only)", value="disabled"
+                        ),
+                        selector.SelectOptionDict(
+                            label="PCM 16 kHz mono (AOSU callback reference)",
+                            value="pcm_s16le",
+                        ),
+                        selector.SelectOptionDict(
+                            label="Interpret RTP payload as G.711 μ-law",
+                            value="pcm_mulaw",
+                        ),
+                        selector.SelectOptionDict(
+                            label="Interpret RTP payload as G.711 A-law",
+                            value="pcm_alaw",
+                        ),
+                        selector.SelectOptionDict(
+                            label="AAC (Thing SDK framing)", value="aac"
+                        ),
+                    ],
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                ),
+            ),
+            vol.Optional(
+                CONF_AUDIO_SAMPLE_RATE,
+                default=str(
+                    options.get(CONF_AUDIO_SAMPLE_RATE, DEFAULT_AUDIO_SAMPLE_RATE)
+                ),
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[
+                        selector.SelectOptionDict(label=f"{rate} Hz", value=str(rate))
+                        for rate in (
+                            7350,
+                            8000,
+                            11025,
+                            12000,
+                            16000,
+                            22050,
+                            24000,
+                            32000,
+                            44100,
+                            48000,
+                            64000,
+                            88200,
+                            96000,
+                        )
+                    ],
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                ),
+            ),
+            vol.Optional(
+                CONF_AUDIO_CHANNELS,
+                default=str(options.get(CONF_AUDIO_CHANNELS, DEFAULT_AUDIO_CHANNELS)),
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[
+                        selector.SelectOptionDict(label="Mono", value="1"),
+                        selector.SelectOptionDict(label="Stereo", value="2"),
+                    ],
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                ),
+            ),
+            vol.Optional(
+                CONF_FRIGATE_URL,
+                default=options.get(CONF_FRIGATE_URL, ""),
+            ): selector.TextSelector(),
+            vol.Optional(
+                CONF_FRIGATE_CAMERA_ID,
+                default=options.get(CONF_FRIGATE_CAMERA_ID, ""),
+            ): selector.TextSelector(),
+            vol.Optional(
+                CONF_FRIGATE_USERNAME,
+                default=options.get(CONF_FRIGATE_USERNAME, ""),
+            ): selector.TextSelector(),
+            vol.Optional(
+                CONF_FRIGATE_PASSWORD,
+                default=options.get(CONF_FRIGATE_PASSWORD, ""),
+            ): selector.TextSelector(
+                selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+            ),
+        }
+        if linked_aosu and len(cameras) == 1:
+            form_schema[
+                vol.Optional(
+                    CONF_AOSU_SERIAL, default=options.get(CONF_AOSU_SERIAL, "")
+                )
+            ] = selector.TextSelector()
+        form_schema.update(camera_schema)
+        return self.async_show_form(step_id="init", data_schema=vol.Schema(form_schema))

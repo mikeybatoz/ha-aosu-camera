@@ -33,9 +33,10 @@ alone is not currently a complete profile generator.
    synthetic vectors. A match is required before attempting account login.
 4. Validate AOSU login, account/device discovery and a live camera stream using
    a dedicated test account and a non-production Home Assistant instance.
-5. Package the profile only for a release whose distribution is authorized.
-   The profile contains shared app-level signing material; do not commit it to
-   the public source tree or include it in ordinary logs.
+5. Keep the version-matched profile in an authorized private distribution
+   channel. Do not commit app signing material to the public repository or
+   include it in a public release. Never include user passwords, account
+   tokens, device IDs or media.
 
 ## Customer setup flow
 
@@ -51,22 +52,21 @@ alone is not currently a complete profile generator.
    in runtime memory and are refreshed when needed.
 
 This setup screen is customer onboarding; the maintainer APK workflow above
-only keeps the shared app profile compatible with a specific APK release.
-Customers should not need to run the APK during normal Home Assistant setup
-when the release includes the matching app profile.
+keeps the shared app profile compatible with a specific APK release. The
+public HACS release does not include the private profile. Until AOSU provides
+an authorized distribution method, fresh AOSU-linked setup cannot complete
+from account credentials alone. AOSU app updates may require a new matching
+profile as well.
 
-The local maintainer bundle builder currently requires a DPAPI-protected
-profile from this Windows account. It uses the APK path for versioned
-provenance; it does not extract the native signer profile from the APK. The
-generated private 5.12.11 bundle stays outside Git.
+The local maintainer bundle builder requires a DPAPI-protected profile captured
+from the matching initialized AOSU app. The APK path records versioned
+provenance; it does not extract the native signer profile from APK bytes alone.
 
 ## Current release gate
 
-The integration's user credential fields are separate from the shared app
-profile, which is the right config-flow boundary. However, the AOSU-specific
-linked Tuya login has previously returned `USER_PASSWD_WRONG`, and the
-standalone signer has not been shown to match the app on all live request
-paths. The private profile bundle is therefore a packaging proof of concept,
-not evidence that a fresh AOSU account can complete setup. Do not describe a
-new public release as plug-and-play until that end-to-end gate passes and the
-profile distribution is authorized.
+The integration's user credential fields remain separate from the shared app
+profile. The missing-profile error is now distinguished from account
+credential failures, but that diagnostic does not provide the profile. The
+AOSU-specific linked Tuya login has previously returned `USER_PASSWD_WRONG`,
+so each new account path still needs an actual end-to-end login check before
+being called verified.

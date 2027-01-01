@@ -13,6 +13,7 @@ import aiohttp
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 from ..const import (
+    AOSU_PROFILE_FAILURE,
     COMPOSITE_KEY,
     DEFAULT_DEVICE_FINGERPRINT,
     DEFAULT_REGION,
@@ -141,7 +142,7 @@ class GatewayClient:
                 self._profile = await asyncio.to_thread(load_aosu_gateway_profile)
             except ValueError as exception:
                 raise TuyaIpcP2pAuthenticationError(
-                    "AOSU gateway app profile is missing or invalid"
+                    AOSU_PROFILE_FAILURE, gateway_code="AOSU_PROFILE_MISSING"
                 ) from exception
             self._composite_key = self._profile.signing_key
 

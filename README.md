@@ -22,7 +22,7 @@ use the cached frame, and tapping the preview opens Home Assistant's native Live
 View. The App installs or upgrades the integration; it does not start a second
 camera session.
 
-**Latest update — 2.1.1** improves the Doorbell alerts & chime menu with
+**Latest release — 2.1.1** improves the Doorbell alerts & chime menu with
 model-specific HomeBase and doorbell tone controls, linked-device discovery,
 and Ring Studio presets for Home Assistant playback. Physical custom MP3
 uploads remain exploratory. See [the changelog](CHANGELOG.md) for details.
@@ -172,11 +172,13 @@ extract a separate Tuya password from the AOSU app.
 identity/signing profile, separate from a user's password or session token.
 The public checkout intentionally excludes this private profile. The loader
 accepts a profile packaged beside the gateway code; an existing private
-`/config/.aosu_tuya_profile.json` takes precedence. A fresh install cannot use
-AOSU-linked login until an administrator supplies a compatible profile for the
-supported app version. Users with a separately supported Tuya/Smart Life
-account can turn off **Try AOSU linked login** and use standard Tuya login;
-that is not a substitute for an AOSU-only account.
+`/config/.aosu_tuya_profile.json` takes precedence. The profile contains
+shared app signing material; users cannot generate it from their AOSU account
+credentials. It is not included in this public repository or release. Fresh
+install AOSU-linked login remains unavailable until an authorized distribution
+path is established. Users with a separately supported Tuya/Smart Life account
+can turn off **Try AOSU linked login** and use standard Tuya login; that is not
+a substitute for an AOSU-only account.
 
 The APK provides useful package, version, SDK, certificate, and protocol
 metadata, but it has not been enough to regenerate the complete native signer
@@ -210,11 +212,11 @@ experimental direct-P2P path.
 
 On the maintainer's Home Assistant OS host, the V8P P2P session has delivered
 HEVC access units to the decoder, which produced JPEG frames. Conversation-2
-records also arrive on that same session. This verifies the maintainer's camera
-and account path; it does not establish that other AOSU accounts have the
-required linked-login identity profile. That profile is intentionally not
-included in the public repository. Live playback remains an experimental,
-unsupported compatibility path for other accounts and camera models.
+records also arrive on that same session. The maintainer's V8P account path has
+been exercised; C9E firmware 2.2.12 and other accounts/models have not been
+validated. Fresh AOSU-linked setup still requires a compatible app profile that
+is not distributed in this public repository. Live playback remains an
+experimental compatibility path, not an AOSU-supported API.
 
 This is separate from AOSU's supported interfaces. AOSU says its
 [battery-powered cameras](https://community.aosulife.com/t/2k-wi-fi-camera-home-assistant-integration/5826/5),

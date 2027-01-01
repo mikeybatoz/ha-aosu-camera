@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.1.2] - Unreleased
+
+### AOSU linked-login onboarding
+
+- Report a missing/invalid AOSU app profile separately from bad account
+  credentials, country code, or region.
+- AOSU linked login still requires an authorized app profile. It is not
+  user-generated and is not bundled in this public release. Fresh linked-login
+  setup remains blocked until an approved profile distribution path exists.
+- C9E firmware 2.2.12 remains untested; no model-specific validation is
+  claimed.
+
 ## [2.1.1] - 2026-12-16
 
 ### Doorbell and HomeBase chimes

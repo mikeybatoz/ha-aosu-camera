@@ -93,11 +93,11 @@ class TuyaIpcP2pChimeVolumeNumber(
         value = state["datapoints"].get(self._datapoint) if state else None
         if self._datapoint == "123" and isinstance(value, dict):
             value = value.get("volume")
-        if isinstance(value, bool):
+        if isinstance(value, bool) or not isinstance(value, (str, int, float)):
             return None
         try:
-            return float(value) if value is not None else None
-        except (TypeError, ValueError):
+            return float(value)
+        except TypeError, ValueError:
             return None
 
     @property
@@ -111,11 +111,10 @@ class TuyaIpcP2pChimeVolumeNumber(
     @property
     def extra_state_attributes(self) -> dict[str, object]:
         """Expose the device and DP number used by this control."""
+        state = (self.coordinator.data or {}).get(self._device_id)
         return {
             "device_id": self._device_id,
-            "linked_camera_ids": (self.coordinator.data or {}).get(
-                self._device_id, {}
-            ).get("linked_camera_ids", []),
+            "linked_camera_ids": state.get("linked_camera_ids", []) if state else [],
             "tuya_dp": int(self._datapoint),
             "chime_target": (
                 "homebase" if self._datapoint in {"123", "232"} else "device"
@@ -142,9 +141,7 @@ class TuyaIpcP2pChimeVolumeNumber(
             name=state["name"] if state else self._fallback_name,
             manufacturer=MANUFACTURER,
             model=(
-                "AOSU HomeBase"
-                if self._datapoint in {"123", "232"}
-                else "Indoor chime"
+                "AOSU HomeBase" if self._datapoint in {"123", "232"} else "Indoor chime"
             ),
             serial_number=self._device_id,
         )

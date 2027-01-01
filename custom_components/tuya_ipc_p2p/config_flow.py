@@ -339,7 +339,9 @@ class TuyaIpcP2pFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         except TuyaIpcP2pApiClientAuthenticationError as exception:
             LOGGER.warning("Failed to authenticate: %s", exception)
             if user_input["login_with_uid"]:
-                if AOSU_LOGIN_FAILURE in str(exception):
+                if exception.gateway_code == "AOSU_PROFILE_MISSING":
+                    base_error = "aosu_profile"
+                elif AOSU_LOGIN_FAILURE in str(exception):
                     base_error = "aosu_auth"
                 elif AOSU_LINKAGE_FAILURE in str(exception):
                     base_error = "aosu_linkage"

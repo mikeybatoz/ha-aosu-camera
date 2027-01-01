@@ -64,11 +64,10 @@ class GatewayProfileError(ValueError):
 def aosu_profile_path() -> Path:
     """Select an explicit, packaged, or private Home Assistant profile.
 
-    A release can carry the maintainer-provisioned profile derived from its
-    matching AOSU APK. End users then sign in with their own AOSU account; they
-    do not need to provide or run the APK. A private /config profile takes
-    precedence so existing installations can keep their locally provisioned
-    profile while upgrading.
+    A private /config profile takes precedence so existing installations can
+    keep their locally provisioned profile while upgrading. Private package
+    builds may include a profile only through an authorized distribution
+    channel; public releases must not ship app signing material.
     """
 
     configured_path = os.environ.get(PROFILE_PATH_ENV)
