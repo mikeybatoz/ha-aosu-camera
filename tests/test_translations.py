@@ -90,6 +90,16 @@ async def test_entity_translation_keys_and_authored_names_agree(
     # entry with an unambiguous persisted device identity.
     if not setup_integration.runtime_data.event_monitors:
         authored.discard(("event", "activity"))
+    optional_chime_keys = {
+        ("number", "chime_volume"),
+        ("number", "homebase_volume"),
+        ("select", "chime_selection"),
+        ("select", "chime_tone"),
+        ("select", "homebase_tone"),
+        ("switch", "chime_pairing"),
+    }
+    # Chime entities are added only when account discovery reports their DPs.
+    authored.difference_update(optional_chime_keys - requested)
     assert not requested - authored, (
         f"entities ask for keys en.json does not define: {sorted(requested - authored)}"
     )

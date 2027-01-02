@@ -6,9 +6,16 @@
 
 - Report a missing/invalid AOSU app profile separately from bad account
   credentials, country code, or region.
-- AOSU linked login still requires an authorized app profile. It is not
-  user-generated and is not bundled in this public release. Fresh linked-login
-  setup remains blocked until an approved profile distribution path exists.
+- Add an experimental one-time local profile handoff helper for AOSU app 5.12.11. It reads
+  app-level signer material from the user's own Frida-enabled Android runtime,
+  verifies synthetic signer/body-key outputs, and writes a private profile
+  without capturing account credentials, tokens, camera IDs, or media.
+- The helper has passed synthetic local checks but has not yet been verified
+  against a live AOSU process. iOS-only onboarding remains unsupported without
+  an authorized profile distribution path.
+- Document the helper's rooted/Frida runtime requirement and the private
+  `/config/.aosu_tuya_profile.json` installation path. The profile is not
+  bundled in the public release.
 - C9E firmware 2.2.12 remains untested; no model-specific validation is
   claimed.
 

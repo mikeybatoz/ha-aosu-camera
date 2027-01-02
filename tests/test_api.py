@@ -99,6 +99,7 @@ async def test_chime_discovery_only_keeps_reported_chime_datapoints(sdk):
             "name": "HomeBase",
             "category": "sp",
             "datapoints": {"155": 1, "156": 3, "157": 65, "165": 2},
+            "linked_camera_ids": [],
         }
     }
     sdk.async_get_device_dps.assert_awaited_once_with("base-1")
@@ -109,6 +110,7 @@ async def test_chime_discovery_only_keeps_reported_chime_datapoints(sdk):
     [("155", 2), ("156", 0), ("157", 101), ("165", 5)],
 )
 async def test_chime_dp_write_rejects_undocumented_values(sdk, datapoint, value):
+    sdk.async_publish_device_dps = AsyncMock()
     with pytest.raises(ValueError, match="out of range"):
         await _client().async_publish_chime_dp("base-1", datapoint, value)
     sdk.async_publish_device_dps.assert_not_awaited()

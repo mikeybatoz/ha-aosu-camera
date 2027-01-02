@@ -1,72 +1,60 @@
-# AOSU APK onboarding for maintainers
+# AOSU linked-login profile setup
 
-The APK is a maintainer-side compatibility source. Home Assistant users do
-not upload, install, or run it. Each user enters their own AOSU credentials in
-the integration; account tokens and playback grants must be obtained at
-runtime and must not be copied from another installation.
+An AOSU-only account needs two things for linked login: that user's AOSU
+credentials and the shared app-identity profile used by the AOSU Android
+client. The profile is not derived from the user's password or account token.
+The public integration does not ship the app signing material.
 
-## What the APK tells us
+## New-user setup
 
-| Information | Source | Scope |
-| --- | --- | --- |
-| Package, app version, manifest settings, bundled SDK versions and ABIs | APK and splits | Shared app build |
-| Java request routes, field names, lifecycle and callback structure | APK code | Shared app build |
-| Signing certificate and app identity inputs | APK metadata/resources | Shared app build |
-| AOSU account, linked account and short-lived login state | Authenticated AOSU response | Per user; runtime only |
-| Camera serial/device ID and camera grants | Account inventory or playback response | Per user/device; runtime or selected config |
-| Native-initialized request signer profile | Matching app runtime in current workflow | Shared app build, but not yet reproducible from APK bytes alone |
+Advanced users can create the profile locally with the one-time helper in
+[`tools/aosu_profile_handoff`](../tools/aosu_profile_handoff/README.md). It
+attaches to the user's own running 64-bit AOSU app 5.12.11 using a
+Frida-enabled Android runtime, runs only synthetic signing/body-key checks,
+and writes a private profile file. It does not read account credentials,
+tokens, camera identifiers, or video, and it does not send API requests.
 
-Static analysis of AOSU 5.11.41 and 5.12.11 exposed useful API and SDK
-structure. It did not reproduce the complete native request signer profile.
-The current 5.12.11 private bundle was assembled from that version's APK
-provenance plus a profile captured from an already initialized app. The APK
-alone is not currently a complete profile generator.
+This helper is experimental. Synthetic local tests pass, but it has not yet
+been verified against a live AOSU app process in this checkout. A successful
+synthetic check does not prove the captured profile works for linked login.
+
+The helper currently requires a rooted device or Frida-enabled runtime, a
+matching Frida Server/client, and Python on the connected computer. It is not
+an unprivileged phone flow. Do not distribute a generated profile to other
+users. If this setup is not available, a profile must come from an authorized
+maintainer/AOSU distribution path; do not use another customer's profile.
+
+After generating the profile, copy it to
+`/config/.aosu_tuya_profile.json` on the Home Assistant host and restart Core.
+Then add the integration, select **Try AOSU linked login**, and enter the user's
+own AOSU account details. The integration performs AOSU login, linked Tuya UID
+login, device discovery, and runtime session requests. Account and stream
+tokens remain runtime-only.
+
+The dedicated `AOSU linked login needs an authorized app profile` error means
+the profile file is missing or invalid. It is separate from bad credentials,
+country code, or region. The helper and Home Assistant loader validate the
+profile's app version and required fields. A successful local synthetic check
+does not guarantee that the server accepts a user's account or region.
 
 ## Maintainer update flow
 
-1. Obtain the new official APK/splits and record package, version, signer, ABI
-   and SDK changes. Do not assume a profile from an older version still works.
-2. Run the matching build in a maintainer-controlled test environment. Capture
-   only deterministic app-profile inputs using synthetic request data; do not
-   record account passwords, tokens, camera IDs or media.
-3. Compare the resulting signer/profile output with the standalone client using
-   synthetic vectors. A match is required before attempting account login.
-4. Validate AOSU login, account/device discovery and a live camera stream using
-   a dedicated test account and a non-production Home Assistant instance.
-5. Keep the version-matched profile in an authorized private distribution
-   channel. Do not commit app signing material to the public repository or
-   include it in a public release. Never include user passwords, account
-   tokens, device IDs or media.
+1. Obtain the new official AOSU APK/splits and record package, version, signer,
+   ABI, and bundled SDK changes. Do not assume the 5.12.11 profile works with a
+   later app build.
+2. Review the helper's native layout/version assumptions and update it only
+   after a matching app runtime confirms them.
+3. Compare signer and body-key outputs with the standalone client using
+   synthetic vectors.
+4. Test account login, device discovery, and a live stream using an authorized
+   test account and a non-production Home Assistant host.
+5. Do not commit the profile or add it to an ordinary public release. Keep
+   app signing material private and use only an authorized distribution path.
 
-## Customer setup flow
+## Camera compatibility
 
-1. The customer adds the integration in Home Assistant and enters their own
-   AOSU account, password, calling code, and region. They do not upload the
-   APK or use another customer's account.
-2. The integration performs the AOSU linked-account login and discovers the
-   compatible cameras on that account.
-3. The customer chooses which discovered cameras to add. The selector shows
-   each camera name and device ID; all are selected by default.
-4. Home Assistant stores the account settings and selected camera connection
-   data in that customer's config entry. Short-lived cloud session values stay
-   in runtime memory and are refreshed when needed.
-
-This setup screen is customer onboarding; the maintainer APK workflow above
-keeps the shared app profile compatible with a specific APK release. The
-public HACS release does not include the private profile. Until AOSU provides
-an authorized distribution method, fresh AOSU-linked setup cannot complete
-from account credentials alone. AOSU app updates may require a new matching
-profile as well.
-
-The local maintainer bundle builder requires a DPAPI-protected profile captured
-from the matching initialized AOSU app. The APK path records versioned
-provenance; it does not extract the native signer profile from APK bytes alone.
-
-## Current release gate
-
-The integration's user credential fields remain separate from the shared app
-profile. The missing-profile error is now distinguished from account
-credential failures, but that diagnostic does not provide the profile. The
-AOSU-specific linked Tuya login has previously returned `USER_PASSWD_WRONG`,
-so each new account path still needs an actual end-to-end login check before
-being called verified.
+The integration has been exercised with the maintainer's V8P/account path.
+The C9E on firmware 2.2.12 has not been tested, so this repository makes no
+compatibility claim for that model/firmware combination. Test it only after
+linked login succeeds and the camera is selected; profile setup does not
+validate a device's P2P behavior.

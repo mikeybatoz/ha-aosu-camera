@@ -56,7 +56,7 @@
       "no_camera_selected": "Select at least one camera to continue.",
       "camera_selection_invalid": "Only cameras discovered for this account can be selected.",
       "auth": "The account, password, country code or region is wrong.",
-      "aosu_profile": "AOSU linked login needs an authorized app profile that is not included in this public release and cannot be generated from your account details. This is not a password, country code, or region error. Use standard Tuya login if your account supports it, or contact the integration maintainer about an authorized profile.",
+      "aosu_profile": "AOSU linked login needs /config/.aosu_tuya_profile.json. Create it with the one-time local profile handoff in the repository documentation (AOSU app 5.12.11 and a Frida-enabled Android runtime required), then restart Home Assistant. This is not an account password, country code, or region error: https://github.com/mikeybatoz/ha-aosu-camera/blob/main/tools/aosu_profile_handoff/README.md",
       "aosu_connection": "Could not reach the AOSU login service. Check the connection and try again.",
       "aosu_config": "AOSU linked login currently supports the US region and a numeric calling code, such as 1. Check these settings.",
       "aosu_auth": "AOSU rejected the first-stage sign-in. Check the AOSU account, password, country code and region.",

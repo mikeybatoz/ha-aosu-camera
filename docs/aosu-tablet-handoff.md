@@ -18,7 +18,10 @@ identity file.
 
 This identity is separate from the AOSU gateway app profile. An existing
 `/config/.aosu_tuya_profile.json` can supply a version-matched app profile.
-That profile contains shared app signing material and is not user-generated.
+That profile contains shared app signing material and must remain private.
+Advanced users can create their own profile from a running 64-bit AOSU app
+5.12.11 with the one-time [profile handoff helper](../tools/aosu_profile_handoff/README.md),
+which requires a rooted or Frida-enabled Android runtime.
 APK inspection supplies package, build, SDK, certificate, and protocol
 metadata, but the current audit has not reproduced the native-initialized
 signer profile from APK bytes alone. The profile is not committed to this
