@@ -5,7 +5,7 @@
 # directory as a managed project; ``[tool.uv] package = false`` keeps
 # uv from trying to build/install it.
 name = "ha-tuya-ipc-p2p"
-version = "2.1.0"
+version = "2.1.2"
 description = "Home Assistant integration for the native P2P video of Tuya IPC cameras"
 requires-python = ">=3.14.2"
 
@@ -156,6 +156,15 @@ max-complexity = 25
     "PLC0415",
     "TRY003",
     "TRY301",
+]
+"tools/aosu_profile_handoff/capture_profile.py" = [
+    "EM101",   # CLI errors intentionally carry concise, actionable messages.
+    "PLR0912", # Profile validation keeps each failed check explicit.
+    "PLR0915", # The capture is one linear, fail-closed handoff operation.
+    "PLR2004", # Bounds are the documented supported signer-profile sizes.
+    "S603",    # icacls is resolved with shutil.which and invoked without a shell.
+    "TRY003",  # CLI and profile errors intentionally carry actionable text.
+    "TRY301",  # Errors raised in guarded capture steps are intentionally wrapped.
 ]
 "tests/**" = [
     "S101",     # assert is normal in pytest

@@ -33,4 +33,5 @@ async def test_chime_entities_appear_only_for_reported_dps(
         157,
         165,
     }
-    assert hass.states.get("number.feeder_indoor_chime_volume").state == "60.0"
+    volume = next(state for state in chime_states if state.attributes["tuya_dp"] == 157)
+    assert volume.state == "60.0"

@@ -2,19 +2,22 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
 from datetime import timedelta
 from typing import TYPE_CHECKING, NotRequired, TypedDict
 
-from homeassistant.helpers.entity import Entity
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import DOMAIN, LOGGER
 from .exceptions import TuyaIpcP2pApiClientError
 
+_ERROR_TONE_NOT_REPORTED = "Selected chime tone was not reported by the device"
+
 if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable
+
     from homeassistant.core import HomeAssistant
+    from homeassistant.helpers.entity import Entity
+    from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
     from .api import TuyaIpcP2pApiClient
     from .data import TuyaIpcP2pConfigEntry
@@ -41,9 +44,7 @@ def async_add_chime_entities(
         if new_entities:
             async_add_entities(new_entities)
 
-    config_entry.async_on_unload(
-        coordinator.async_add_listener(_add_reported_entities)
-    )
+    config_entry.async_on_unload(coordinator.async_add_listener(_add_reported_entities))
     _add_reported_entities()
 
 
@@ -90,16 +91,22 @@ class ChimeDataUpdateCoordinator(DataUpdateCoordinator[dict[str, ChimeDeviceStat
                 "Optional chime discovery failed (%s)", type(exception).__name__
             )
             return self.data or {}
-        return {
-            device_id: ChimeDeviceState(
+        results: dict[str, ChimeDeviceState] = {}
+        for device_id, state in devices.items():
+            raw_datapoints = state.get("datapoints")
+            raw_linked_camera_ids = state.get("linked_camera_ids")
+            datapoints = raw_datapoints if isinstance(raw_datapoints, dict) else {}
+            linked_camera_ids = (
+                raw_linked_camera_ids if isinstance(raw_linked_camera_ids, list) else []
+            )
+            results[device_id] = ChimeDeviceState(
                 device_id=device_id,
                 name=str(state.get("name") or device_id),
                 category=str(state.get("category") or ""),
-                datapoints=dict(state.get("datapoints") or {}),
-                linked_camera_ids=list(state.get("linked_camera_ids") or []),
+                datapoints=datapoints,
+                linked_camera_ids=linked_camera_ids,
             )
-            for device_id, state in devices.items()
-        }
+        return results
 
     async def async_publish(
         self,
@@ -116,7 +123,7 @@ class ChimeDataUpdateCoordinator(DataUpdateCoordinator[dict[str, ChimeDeviceStat
             key = "s" if datapoint == "124" else selection_key
             tone_ids = tone_data.get(key) if isinstance(tone_data, dict) else None
             if not isinstance(tone_ids, list) or value not in tone_ids:
-                raise ValueError("Selected chime tone was not reported by the device")
+                raise ValueError(_ERROR_TONE_NOT_REPORTED)
         accepted = await self._client.async_publish_chime_dp(
             device_id, datapoint, value, selection_key=selection_key
         )

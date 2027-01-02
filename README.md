@@ -22,7 +22,7 @@ use the cached frame, and tapping the preview opens Home Assistant's native Live
 View. The App installs or upgrades the integration; it does not start a second
 camera session.
 
-**Latest update — 2.1.1** improves the Doorbell alerts & chime menu with
+**Latest release — 2.1.1** improves the Doorbell alerts & chime menu with
 model-specific HomeBase and doorbell tone controls, linked-device discovery,
 and Ring Studio presets for Home Assistant playback. Physical custom MP3
 uploads remain exploratory. See [the changelog](CHANGELOG.md) for details.
@@ -168,28 +168,33 @@ in to AOSU, reads the linked Tuya username and country code from the response,
 then uses the entered password for the linked Tuya UID login. It does not
 extract a separate Tuya password from the AOSU app.
 
-**AOSU app profile:** AOSU-linked login also needs a compatible shared app
-identity/signing profile, separate from a user's password or session token.
-The public checkout intentionally excludes this private profile. The loader
-accepts a profile packaged beside the gateway code; an existing private
-`/config/.aosu_tuya_profile.json` takes precedence. A fresh install cannot use
-AOSU-linked login until an administrator supplies a compatible profile for the
-supported app version. Users with a separately supported Tuya/Smart Life
-account can turn off **Try AOSU linked login** and use standard Tuya login;
-that is not a substitute for an AOSU-only account.
+**AOSU app profile:** AOSU-linked login also needs a shared app identity/signing
+profile, separate from a user's password or session token. The public checkout
+does not bundle this private material. Advanced users can create it locally
+from their own 64-bit AOSU app 5.12.11 with the one-time
+[profile handoff helper](tools/aosu_profile_handoff/README.md), then copy it to
+`/config/.aosu_tuya_profile.json`. That helper requires a rooted or
+Frida-enabled Android runtime; it does not capture account credentials, tokens,
+device IDs, or video. Users without that setup still need an authorized
+profile distribution path; an iOS-only user cannot run this helper. The
+integration reports a distinct profile error instead of telling them their
+password or region is wrong. Users with a
+separately supported Tuya/Smart Life account can turn off **Try AOSU linked
+login** and use standard Tuya login; that is not a substitute for an AOSU-only
+account.
 
-The APK provides useful package, version, SDK, certificate, and protocol
-metadata, but it has not been enough to regenerate the complete native signer
-profile from APK bytes alone. One value is initialized by the app's native
-security layer. The maintainer bundle built for 5.12.11 combines the matching
-APK's provenance with a locally captured profile; it is a private artifact,
-not part of this checkout. A release must be version-matched and validated
-before users can rely on it. Users should not upload an APK or provide another
-person's AOSU login: they enter their own credentials in Home Assistant. The
-optional device-identity handoff JSON is separate and does not replace this app
-profile. Standard Tuya account login does not need the AOSU profile.
+The profile helper is experimental: it has synthetic local tests, but has not
+yet been verified against a live AOSU app process in this checkout. Do not
+assume it completes linked login until that live test succeeds.
 
-Maintainer APK update and release gates are documented in
+The helper uses the matching app runtime because static APK inspection alone
+did not reproduce the native-initialized signer profile. It runs synthetic
+checks before writing the private profile; it does not validate the AOSU/Tuya
+account login or camera stream. Users enter their own credentials in Home
+Assistant. The optional device-identity handoff JSON is separate and does not
+replace this app profile. Standard Tuya account login does not need it.
+
+Profile setup and device compatibility status are documented in
 [`docs/aosu-apk-onboarding.md`](docs/aosu-apk-onboarding.md).
 
 A fresh AOSU login and first Live View were observed on 2026-12-09 using a
@@ -210,11 +215,14 @@ experimental direct-P2P path.
 
 On the maintainer's Home Assistant OS host, the V8P P2P session has delivered
 HEVC access units to the decoder, which produced JPEG frames. Conversation-2
-records also arrive on that same session. This verifies the maintainer's camera
-and account path; it does not establish that other AOSU accounts have the
-required linked-login identity profile. That profile is intentionally not
-included in the public repository. Live playback remains an experimental,
-unsupported compatibility path for other accounts and camera models.
+records also arrive on that same session. The maintainer's V8P account path has
+been exercised; C9E firmware 2.2.12 and other accounts/models have not been
+validated. Fresh AOSU-linked setup requires the user's own credentials and a
+compatible app profile. The experimental helper is designed to create a
+private profile from the supported 5.12.11 app build using a Frida-enabled
+Android runtime, but it has not been live-verified in this checkout. C9E
+firmware 2.2.12 remains untested. Live playback remains an experimental
+compatibility path, not an AOSU-supported API.
 
 This is separate from AOSU's supported interfaces. AOSU says its
 [battery-powered cameras](https://community.aosulife.com/t/2k-wi-fi-camera-home-assistant-integration/5826/5),

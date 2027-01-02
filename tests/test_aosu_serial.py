@@ -8,8 +8,7 @@ def test_single_camera_can_use_serial_from_options():
     camera = config["cameras"][0]
 
     assert (
-        _aosu_serial_for_camera(config, camera, 1, "AOSU-SERIAL-1")
-        == "AOSU-SERIAL-1"
+        _aosu_serial_for_camera(config, camera, 1, "AOSU-SERIAL-1") == "AOSU-SERIAL-1"
     )
 
 

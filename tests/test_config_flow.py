@@ -165,6 +165,22 @@ async def test_step_user_distinguishes_linked_uid_token_failure(
     assert result["errors"]["base"] == "linked_token"
 
 
+async def test_step_user_distinguishes_missing_aosu_app_profile(
+    hass, enable_custom_integrations
+):
+    error = TuyaIpcP2pApiClientAuthenticationError(
+        "AOSU gateway app profile is missing or invalid",
+        gateway_code="AOSU_PROFILE_MISSING",
+    )
+    with _patched_client(verify_error=error):
+        flow = await _start_user_flow(hass)
+        result = await hass.config_entries.flow.async_configure(
+            flow["flow_id"], user_input=USER_INPUT
+        )
+    assert result["type"] == FlowResultType.FORM
+    assert result["errors"]["base"] == "aosu_profile"
+
+
 async def test_step_user_distinguishes_aosu_connection_failure(
     hass, enable_custom_integrations
 ):

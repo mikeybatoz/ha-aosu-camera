@@ -1,5 +1,24 @@
 # Changelog
 
+## [2.1.2] - Unreleased
+
+### AOSU linked-login onboarding
+
+- Report a missing/invalid AOSU app profile separately from bad account
+  credentials, country code, or region.
+- Add an experimental one-time local profile handoff helper for AOSU app 5.12.11. It reads
+  app-level signer material from the user's own Frida-enabled Android runtime,
+  verifies synthetic signer/body-key outputs, and writes a private profile
+  without capturing account credentials, tokens, camera IDs, or media.
+- The helper has passed synthetic local checks but has not yet been verified
+  against a live AOSU process. iOS-only onboarding remains unsupported without
+  an authorized profile distribution path.
+- Document the helper's rooted/Frida runtime requirement and the private
+  `/config/.aosu_tuya_profile.json` installation path. The profile is not
+  bundled in the public release.
+- C9E firmware 2.2.12 remains untested; no model-specific validation is
+  claimed.
+
 ## [2.1.1] - 2026-12-16
 
 ### Doorbell and HomeBase chimes

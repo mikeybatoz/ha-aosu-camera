@@ -40,9 +40,7 @@ from .tuya_ipc_p2p_sdk.aosu_cloud import (
     async_aosu_playback_info,
 )
 
-_CHIME_DP_IDS = frozenset(
-    {"123", "124", "155", "156", "157", "165", "232", "234"}
-)
+_CHIME_DP_IDS = frozenset({"123", "124", "155", "156", "157", "165", "232", "234"})
 _AOSU_HOMEBASE_DP_IDS = frozenset({"123", "124"})
 _ERROR_UNSUPPORTED_CHIME_DP = "Unsupported chime datapoint"
 _ERROR_CHIME_DP_RANGE = "Chime datapoint value is out of range"
@@ -54,6 +52,7 @@ if TYPE_CHECKING:
 
     from .data import TuyaIpcP2pCameraConfig, TuyaIpcP2pCameraState
     from .tuya_ipc_p2p_sdk import CameraStream, TuyaDevice
+    from .tuya_ipc_p2p_sdk.json_types import JsonObject, JsonValue
 
 
 class TuyaIpcP2pApiClient:
@@ -218,7 +217,9 @@ class TuyaIpcP2pApiClient:
             if device.device_id in device_ids
         }
 
-    async def async_chime_devices(self) -> dict[str, dict[str, object]]:
+    async def async_chime_devices(  # noqa: PLR0915 -- optional multi-DP discovery
+        self,
+    ) -> dict[str, dict[str, object]]:
         """
         Discover devices that actually report one of Tuya's chime DPs.
 
@@ -288,8 +289,7 @@ class TuyaIpcP2pApiClient:
         # AOSU serials and cpDeviceIds are not Tuya devIds. Query only IDs
         # resolved from the Tuya account inventory.
         candidate_map = {
-            device.device_id: (device.name, device.category)
-            for device in candidates
+            device.device_id: (device.name, device.category) for device in candidates
         }
         for device_id in linked_base_ids:
             candidate_map.setdefault(device_id, ("HomeBase", ""))
@@ -315,21 +315,21 @@ class TuyaIpcP2pApiClient:
             chime_values: dict[str, object] = {}
             for datapoint, value in datapoints.items():
                 if datapoint in _AOSU_HOMEBASE_DP_IDS:
-                    normalized = _normalize_aosu_homebase_dp(datapoint, value)
-                    if normalized is not None:
-                        chime_values[datapoint] = normalized
+                    normalized_homebase = _normalize_aosu_homebase_dp(datapoint, value)
+                    if normalized_homebase is not None:
+                        chime_values[datapoint] = normalized_homebase
                 elif datapoint == "232":
                     # The APK's V8P model map defines HomeBaseVolume as an
                     # integer DP 232 (H2L uses the older JSON DP 123).
-                    normalized = _normalize_aosu_v8p_homebase_volume(value)
-                    if normalized is not None:
-                        chime_values[datapoint] = normalized
+                    normalized_volume = _normalize_aosu_v8p_homebase_volume(value)
+                    if normalized_volume is not None:
+                        chime_values[datapoint] = normalized_volume
                 elif datapoint == "234":
                     # V8P's single DP 234 carries both DeviceRing (b/bu) and
                     # StationRing (s/su). Keep only valid advertised choices.
-                    normalized = _normalize_aosu_v8p_ring_dp(value)
-                    if normalized is not None:
-                        chime_values[datapoint] = normalized
+                    normalized_rings = _normalize_aosu_v8p_ring_dp(value)
+                    if normalized_rings is not None:
+                        chime_values[datapoint] = normalized_rings
                 elif datapoint in _CHIME_DP_IDS:
                     chime_values[datapoint] = value
             if not chime_values:
@@ -343,8 +343,10 @@ class TuyaIpcP2pApiClient:
             }
 
         results = await asyncio.gather(
-            *(read(device_id, name, category)
-              for device_id, (name, category) in candidate_map.items())
+            *(
+                read(device_id, name, category)
+                for device_id, (name, category) in candidate_map.items()
+            )
         )
         chime_devices = {item[0]: item[1] for item in results if item is not None}
         LOGGER.debug(
@@ -393,7 +395,7 @@ class TuyaIpcP2pApiClient:
             )
         if not valid_value:
             raise ValueError(_ERROR_CHIME_DP_RANGE)
-        dp_value: object = value
+        dp_value: JsonValue = value
         if datapoint == "123":
             # AOSU's H2L HomeBase volume DP carries a JSON string, not an int.
             dp_value = json.dumps({"volume": value}, separators=(",", ":"))
@@ -465,7 +467,7 @@ class TuyaIpcP2pApiClient:
             raise TuyaIpcP2pApiClientError(message) from exception
 
 
-def _reported_datapoints(response: dict[str, object]) -> dict[str, object]:
+def _reported_datapoints(response: JsonObject) -> dict[str, object]:
     """Normalize the map and list forms returned by Tuya's DP query endpoint."""
     raw: object = response.get("dps", response.get("dpList", response))
     if isinstance(raw, str):
@@ -498,6 +500,9 @@ def _reported_datapoints(response: dict[str, object]) -> dict[str, object]:
     return values
 
 
+_MAX_CHIME_VOLUME = 100
+
+
 def _normalize_aosu_homebase_dp(
     datapoint: str, value: object
 ) -> dict[str, object] | None:
@@ -512,7 +517,11 @@ def _normalize_aosu_homebase_dp(
 
     if datapoint == "123":
         volume = value.get("volume")
-        if isinstance(volume, int) and not isinstance(volume, bool) and 0 <= volume <= 100:
+        if (
+            isinstance(volume, int)
+            and not isinstance(volume, bool)
+            and 0 <= volume <= _MAX_CHIME_VOLUME
+        ):
             return {"volume": volume}
         return None
 
@@ -523,9 +532,7 @@ def _normalize_aosu_homebase_dp(
             isinstance(tones, list)
             and tones
             and all(
-                isinstance(tone, int)
-                and not isinstance(tone, bool)
-                and tone >= 0
+                isinstance(tone, int) and not isinstance(tone, bool) and tone >= 0
                 for tone in tones
             )
             and isinstance(selected, int)
@@ -537,10 +544,14 @@ def _normalize_aosu_homebase_dp(
 
 
 def _normalize_aosu_v8p_homebase_volume(value: object) -> int | None:
-    """Validate the V8P HomeBase volume DP 232 (plain integer 0–100)."""
+    """Validate the V8P HomeBase volume DP 232 (plain integer 0 to 100)."""
     if isinstance(value, str) and value.isdecimal():
         value = int(value)
-    if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 100:
+    if (
+        isinstance(value, int)
+        and not isinstance(value, bool)
+        and 0 <= value <= _MAX_CHIME_VOLUME
+    ):
         return value
     return None
 
@@ -563,9 +574,7 @@ def _normalize_aosu_v8p_ring_dp(value: object) -> dict[str, object] | None:
             isinstance(choices, list)
             and choices
             and all(
-                isinstance(item, int)
-                and not isinstance(item, bool)
-                and item >= 0
+                isinstance(item, int) and not isinstance(item, bool) and item >= 0
                 for item in choices
             )
             and isinstance(selected, int)

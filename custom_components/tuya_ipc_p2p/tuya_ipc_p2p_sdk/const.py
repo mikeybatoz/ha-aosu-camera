@@ -42,6 +42,7 @@ AOSU_CONNECTION_FAILURE = "Could not reach the AOSU login service"
 AOSU_CONFIGURATION_FAILURE = "AOSU region or country code is unsupported"
 AOSU_LOGIN_FAILURE = "AOSU first-stage login failed"
 AOSU_LINKAGE_FAILURE = "AOSU login succeeded without a linked Tuya username"
+AOSU_PROFILE_FAILURE = "AOSU gateway app profile is missing or invalid"
 
 # The device's own reason for turning an offer down: a previous session is
 # still held. See PROTOCOL.md for the values seen in practice.

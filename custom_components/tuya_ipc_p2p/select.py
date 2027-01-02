@@ -55,13 +55,13 @@ def _create_chime_selects(
     ]
     v8p_rings = datapoints.get("234")
     if isinstance(v8p_rings, dict):
-        for selection_key in ("s", "b"):
-            if selection_key in v8p_rings:
-                entities.append(
-                    TuyaIpcP2pChimeToneSelect(
-                        coordinator, state, "234", selection_key=selection_key
-                    )
-                )
+        entities.extend(
+            TuyaIpcP2pChimeToneSelect(
+                coordinator, state, "234", selection_key=selection_key
+            )
+            for selection_key in ("s", "b")
+            if selection_key in v8p_rings
+        )
     return entities
 
 
@@ -99,9 +99,7 @@ class TuyaIpcP2pChimeToneSelect(
             "234": "homebase_tone" if selection_key == "s" else "chime_tone",
         }[datapoint]
         self._attr_options = (
-            ["1", "2", "3", "4"]
-            if datapoint == "156"
-            else ["0", "1", "2", "3", "4"]
+            ["1", "2", "3", "4"] if datapoint == "156" else ["0", "1", "2", "3", "4"]
         )
 
     @property
@@ -130,9 +128,7 @@ class TuyaIpcP2pChimeToneSelect(
         value = state["datapoints"].get(self._datapoint) if state else None
         if self._datapoint in {"124", "234"} and isinstance(value, dict):
             selected_key = (
-                "su"
-                if self._datapoint == "124" or self._selection_key == "s"
-                else "bu"
+                "su" if self._datapoint == "124" or self._selection_key == "s" else "bu"
             )
             value = value.get(selected_key)
         if isinstance(value, bool) or value is None:
@@ -148,19 +144,20 @@ class TuyaIpcP2pChimeToneSelect(
             return False
         value = state["datapoints"].get(self._datapoint)
         if self._datapoint == "234":
-            return super().available and isinstance(value, dict) and isinstance(
-                value.get(self._selection_key), list
+            return (
+                super().available
+                and isinstance(value, dict)
+                and isinstance(value.get(self._selection_key), list)
             )
         return super().available and self._datapoint in state["datapoints"]
 
     @property
     def extra_state_attributes(self) -> dict[str, object]:
         """Expose the device and DP number used by this control."""
+        state = (self.coordinator.data or {}).get(self._device_id)
         return {
             "device_id": self._device_id,
-            "linked_camera_ids": (self.coordinator.data or {}).get(
-                self._device_id, {}
-            ).get("linked_camera_ids", []),
+            "linked_camera_ids": state.get("linked_camera_ids", []) if state else [],
             "tuya_dp": int(self._datapoint),
             "chime_target": (
                 "homebase"

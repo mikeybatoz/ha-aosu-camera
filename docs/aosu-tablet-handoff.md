@@ -16,16 +16,17 @@ addresses, network addresses, or fingerprint values. This repository does not
 include an identity capture utility; do not reuse another installation's
 identity file.
 
-This identity is separate from the AOSU gateway app profile. A release may
-carry a version-matched app profile beside the gateway code; an existing
-`/config/.aosu_tuya_profile.json` overrides it. The profile is shared app
-identity, not a user's password or session token. APK inspection supplies
-package, build, SDK, certificate, and protocol metadata, but the current audit
-has not reproduced the native-initialized signer profile from APK bytes alone.
-The private 5.12.11 bundle was assembled from a matching APK and a locally
-captured profile; the profile is not committed or included in this source
-checkout. End users do not upload or install the APK. They enter their own
-AOSU credentials. The identity handoff does not replace the app profile.
+This identity is separate from the AOSU gateway app profile. An existing
+`/config/.aosu_tuya_profile.json` can supply a version-matched app profile.
+That profile contains shared app signing material and must remain private.
+Advanced users can create their own profile from a running 64-bit AOSU app
+5.12.11 with the one-time [profile handoff helper](../tools/aosu_profile_handoff/README.md),
+which requires a rooted or Frida-enabled Android runtime.
+APK inspection supplies package, build, SDK, certificate, and protocol
+metadata, but the current audit has not reproduced the native-initialized
+signer profile from APK bytes alone. The profile is not committed to this
+source checkout. End users do not upload or install the APK. They enter their
+own AOSU credentials. The identity handoff does not replace the app profile.
 
 For each Home Assistant setup, the user enters their own AOSU email and
 password through the integration. The integration logs in to AOSU, reads the

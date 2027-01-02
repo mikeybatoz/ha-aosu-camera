@@ -84,11 +84,10 @@ class TuyaIpcP2pChimePairingSwitch(
     @property
     def extra_state_attributes(self) -> dict[str, object]:
         """Mark the entity as an indoor-chime setting for the panel."""
+        state = (self.coordinator.data or {}).get(self._device_id)
         return {
             "device_id": self._device_id,
-            "linked_camera_ids": (self.coordinator.data or {}).get(
-                self._device_id, {}
-            ).get("linked_camera_ids", []),
+            "linked_camera_ids": state.get("linked_camera_ids", []) if state else [],
             "tuya_dp": 155,
             "chime_control": True,
         }
